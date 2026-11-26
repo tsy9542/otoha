@@ -1,0 +1,267 @@
+'use strict';
+
+let userPlaylists=read('playlists',[]), playlistSyncing=new Set();
+const playlistById=id=>userPlaylists.find(p=>p.id===id);
+const playlistUrl=id=>'https://www.youtube.com/playlist?list='+encodeURIComponent(id);
+
+function parsePlaylistId(raw){
+  try{
+    const u=new URL(/^https?:\/\//i.test(raw)?raw:'https://'+raw);
+    const host=u.hostname.toLowerCase().replace(/^www\./,'');
+    if(!['youtube.com','m.youtube.com','music.youtube.com','youtu.be'].includes(host))return '';
+    const id=u.searchParams.get('list')||(/^\/playlist\/([^/]+)/.exec(u.pathname)||[])[1]||'';
+    return /^[A-Za-z0-9_-]{10,100}$/.test(id)&&!/^RD(?:MM|AMVM|CLAK|GMEM)?/i.test(id)?id:'';
+  }catch{return ''}
+}
+
+function playlistKnownSong(video){if(video==='8nT2FEUnx3Y')return getSong('work-387282');if(video==='5A3C-2dwgVQ')return getSong('work-347809');return [...catalog,...videoTracks].find(s=>s.video===video||verifiedAudio(s)===video)}
+function playlistSong(item){return getSong(item.songId)||onlineSongs[item.songId]||item.song}
+function hydratePlaylistSongs(){for(const p of userPlaylists)for(const item of p.items||[])if(item.song&&!getSong(item.songId))onlineSongs[item.songId]=item.song}
+hydratePlaylistSongs();
+
+function playlistItemKind(song,data,known){
+  const text=(data?.title||song.title||'')+' '+(data?.author_name||song.artist||'');
+  if(/\b(interview|behind(?: the scenes)?|making(?: of)?|trailer|teaser|reaction|podcast|vlog|shorts?|digest|documentary)\b|インタビュー|メイキング|予告|ティザー|対談|密着|舞台裏/i.test(text))return 'blocked';
+  if(known||/\b(?:official\s*(?:music\s*)?video|official\s*audio|lyric\s*video|visualizer)\b|\bMV\b|ミュージックビデオ|歌詞|[-–]\s*Topic$/i.test(text))return 'music';
+  if(/[ぁ-ヿ一-龯]/.test(text)&&/[-–—／/「『]/.test(text))return 'music';
+  return 'review';
+}
+
+function readPlayerPlaylist(YT, id, index, status) {
+  return new Promise((resolve, reject) => {
+    const container = document.createElement('div');
+    const mount = document.createElement('div');
+    container.append(mount);
+    status.after(container);
+    let player, poll, deadline, settled = false;
+
+    function finish(ids, message) {
+      if (settled) return;
+      settled = true;
+      clearInterval(poll);
+      clearTimeout(deadline);
+      try { player?.destroy(); } catch {}
+      container.remove();
+      if (ids) resolve(ids);
+      else reject(new Error(message));
+    }
+    function read(target) {
+      if (settled) return;
+      const list = target?.getPlaylist?.();
+      const valid = Array.isArray(list) ? list.filter(value => typeof value === 'string' && /^[\w-]{11}$/.test(value)) : [];
+      if (valid.length) finish(valid);
+    }
+    function expire(message) {
+      clearTimeout(deadline);
+      deadline = setTimeout(() => finish(null, message), 16000);
+    }
+    expire('YouTube 播放器連線逾時。請確認瀏覽器允許載入 YouTube，再按一次匯入或同步。');
+    try {
+      player = new YT.Player(mount, {
+        width: '100%', height: '240',
+        playerVars: { playsinline: 1, origin: location.origin },
+        events: {
+          onReady(event) {
+            if (settled) return;
+            read(event.target);
+            if (settled) return;
+            expire('YouTube 播放器尚未回傳曲目。請用未登入 YouTube 的視窗開啟歌單分享連結，確認能看到曲目後再重試。');
+            event.target.cuePlaylist({ listType: 'playlist', list: id, index });
+            poll = setInterval(() => read(event.target), 350);
+          },
+          onStateChange(event) { read(event.target); },
+          onError(event) {
+            read(event.target);
+            if (settled) return;
+            const message = [101, 150].includes(event.data)
+              ? 'YouTube 限制這部影片嵌入播放，播放器未提供歌單曲目。'
+              : event.data === 153 ? 'YouTube 無法辨識此頁面的播放器來源。請在獨立分頁開啟音葉後重試。'
+              : 'YouTube 播放器未能載入這份歌單。請用未登入 YouTube 的視窗確認分享連結能顯示曲目。';
+            clearTimeout(deadline);
+            deadline = setTimeout(() => { read(event.target); if (!settled) finish(null, message); }, 2000);
+          }
+        }
+      });
+    } catch { finish(null, 'YouTube 播放器初始化失敗，請重新整理後再試。'); }
+  });
+}
+
+async function ytPlaylistIds(id) {
+  const status = document.querySelector('#playlistImportStatus') || document.querySelector('#playlistSyncStatus');
+  for (const index of [0, 1, 3, 8]) {
+    try {
+      const YT = await loadYT();
+      return await readPlayerPlaylist(YT, id, index, status);
+    } catch (error) {
+      if (index === 8 || !status?.isConnected || /連線逾時|初始化失敗|播放器連線失敗/.test(error.message) && index >= 1) throw error;
+      status.textContent = '正在重新連線並讀取歌單…';
+    }
+  }
+}
+
+async function mapLimit(items,limit,worker){
+  const out=new Array(items.length);let next=0;
+  async function run(){while(next<items.length){const i=next++;out[i]=await worker(items[i],i)}}
+  await Promise.all(Array.from({length:Math.min(limit,items.length)},run));return out;
+}
+
+async function playlistDetails(id,previous=[],onPage){
+  const old=new Map(previous.map(i=>[i.video,i]));
+  const rows=[];
+  let state={id},name='',skipped=0;
+  const seenTokens=new Set();
+  const status = document.querySelector('#playlistImportStatus') || document.querySelector('#playlistSyncStatus');
+  do {
+    let page;
+    for(let attempt=0;attempt<2;attempt++){
+      try {
+        page=await fetchJSON('/api/playlist',13000,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(state)});
+        if(!Array.isArray(page.tracks))throw Error('page');
+        break;
+      } catch {
+        page=null;
+        if(!attempt)await new Promise(resolve=>setTimeout(resolve,500));
+      }
+    }
+    if(!page)break;
+    name ||= page.name || '';
+    skipped+=page.skipped||0;
+    for(const data of page.tracks){
+      const prior=old.get(data.video);
+      try {
+        const known=playlistKnownSong(data.video);
+        const song=known||videoSong(data.video,data);
+        rows.push({video:data.video,songId:song.id,song:{id:song.id,title:song.title,artist:song.artist,video:data.video,type:'track'},
+          kind:prior?.kind==='music'?'music':playlistItemKind(song,data,known)});
+      } catch {
+        const song=videoSong(data.video);
+        rows.push(prior || {video:data.video,songId:song.id,song,kind:'review'});
+      }
+    }
+    if(rows.length)onPage?.(rows,name);
+    if(status?.isConnected)status.textContent='已讀取 '+rows.length+' 部影片'+(page.cursor?'，正在讀取下一頁…':'');
+    if(!page.cursor && (rows.length || skipped))return {items:rows,name,skipped,partial:false};
+    if(!page.cursor || seenTokens.has(page.cursor))break;
+    seenTokens.add(page.cursor);
+    state={id,cursor:page.cursor,version:page.version??state.version,visitor:page.visitor??state.visitor};
+  } while(state.cursor);
+  // An offline copy is addressable only with the original playlist link.
+  // It is never evidence that a video was removed from YouTube.
+  const backup = await readOfflinePlaylist(id).catch(()=>null);
+  if(backup){
+    const fresh = new Set(rows.map(row=>row.video));
+    for(const data of backup.tracks){
+      if(fresh.has(data.video))continue;
+      const known=playlistKnownSong(data.video),song=known||videoSong(data.video,data);
+      rows.push(old.get(data.video)||{video:data.video,songId:song.id,
+        song:{id:song.id,video:data.video,title:song.title,artist:song.artist,type:'track'},
+        kind:playlistItemKind(song,data,known)});
+    }
+    return {items:rows,name:name||backup.name,skipped,partial:true,backup:true};
+  }
+  if(rows.length)return {items:rows,name,skipped,partial:true};
+  const ids=await ytPlaylistIds(id);
+  let finished = 0;
+  const items=await mapLimit(ids,6,async video=>{
+    try {
+    const known=playlistKnownSong(video),prior=old.get(video);
+    if(!known && prior?.song?.title && prior.song.title!=='YouTube 影片')return prior;
+    const data=known?null:await metadata(video);
+    const song=known||videoSong(video,data||{}),kind=prior?.kind==='music'?'music':playlistItemKind(song,data,known);
+    const snapshot={id:song.id,title:song.title,artist:song.artist||'',album:song.album||'',video,official:'https://www.youtube.com/watch?v='+video,type:'track'};
+    onlineSongs[snapshot.id]=snapshot;
+    return {video,songId:snapshot.id,song:snapshot,kind};
+    } catch {
+      const song = videoSong(video);
+      return old.get(video) || {video, songId:song.id, song, kind:'review'};
+    } finally {
+      finished++;
+      if (status?.isConnected) status.textContent = '正在整理曲目，已處理 '+finished+' / '+ids.length+' 部';
+    }
+  });
+  return {items,name,skipped,partial:true};
+}
+
+function savePlaylists(){write('playlists',userPlaylists)}
+function formatSyncTime(value){if(!value)return '尚未同步';const d=new Date(value);return '上次同步 '+d.toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}
+function playlistImportPanel(){return `<section class="playlist-import panel"><div><div class="eyebrow">YOUTUBE PLAYLIST</div><h2>匯入自己的歌單</h2><p class="flow">貼上公開或不公開連結的 YouTube 歌單。之後回到這一頁，音葉會檢查新增、移除與排序變化。</p></div><form id="playlistImportForm"><label class="input-label" for="playlistUrl">YouTube 歌單網址</label><div class="playlist-form-row"><input class="field" id="playlistUrl" name="url" inputmode="url" required maxlength="500" placeholder="https://www.youtube.com/playlist?list=..."><button class="primary">匯入歌單</button></div><label class="input-label" for="playlistName">自訂名稱（可略過）</label><input class="field" id="playlistName" name="name" maxlength="80" placeholder="例如：最近最常聽的 J-POP"><p class="form-note">私人歌單無法由播放器讀取；YouTube 自動混合歌單（網址含 RD）內容會持續漂移，因此不納入匯入。</p><div id="playlistImportStatus" role="status"></div></form></section>`}
+
+function playlistCover(p){const first=(p.items||[]).find(i=>i.kind==='music')||(p.items||[])[0];return first?`<img src="https://i.ytimg.com/vi/${esc(first.video)}/hqdefault.jpg" alt="" loading="lazy">`:`<span>${ic('list',34)}</span>`}
+function playlistCard(p){const count=(p.items||[]).filter(i=>i.kind==='music').length,review=(p.items||[]).filter(i=>i.kind==='review').length;return `<a class="playlist-card" href="#playlists/${encodeURIComponent(p.id)}"><span class="playlist-cover">${playlistCover(p)}</span><span><strong>${esc(p.name)}</strong><small>${count} 首可學習${review?' · '+review+' 部待確認':''}</small><small>${esc(formatSyncTime(p.syncedAt))}</small></span>${ic('back',18)}</a>`}
+
+function playlistPage(id=''){
+  if(id){const p=playlistById(id);if(!p){main.innerHTML=`<div class="wrap page">${crumb('#playlists','我的歌單')}${empty('list','找不到這份歌單','可重新貼上 YouTube 歌單網址。','#playlists','回到我的歌單')}</div>`;return}playlistDetail(p);if(!playlistSyncing.has(id)&&Date.now()-new Date(p.checkedAt||0).getTime()>10*60*1000)setTimeout(()=>syncYoutubePlaylist(id,true),50);return}
+  main.innerHTML=`<div class="wrap page playlist-page">${crumb()}<div class="page-head"><div class="eyebrow">MY PLAYLISTS</div><h1 class="page-title">用最喜歡的歌單學日文</h1><p class="desc">把日常在聽的 YouTube 歌單，變成自己的 J-POP 學習路線。</p></div>${playlistImportPanel()}<section class="space"><div class="section-head"><h2>已連動的歌單</h2><span class="small">${userPlaylists.length} 份</span></div>${userPlaylists.length?`<div class="playlist-grid">${userPlaylists.map(playlistCard).join('')}</div>`:empty('list','還沒有匯入歌單','貼上 YouTube 歌單網址後，音葉會先核對影片並整理成可學習歌曲。')}</section><p class="source-note">歌單資料目前保存在此瀏覽器。每次開啟歌單頁會自動檢查一次；網站關閉期間的背景同步需在後續版本加入帳號與伺服器排程。</p></div>`;
+}
+
+function playlistRow(p,item){const s=playlistSong(item);if(!s)return '';const learn=item.kind==='music';return `<article class="playlist-song ${learn?'':'needs-review'}"><img src="https://i.ytimg.com/vi/${esc(item.video)}/hqdefault.jpg" alt="" loading="lazy"><div><h3 lang="ja">${learn?`<a href="${songHref(s.id)}">${esc(s.title)}</a>`:esc(s.title)}</h3><p>${esc(s.artist||'尚未辨識歌手')}</p></div><div class="playlist-song-actions">${learn?`<a class="softbtn" href="${songHref(s.id)}">開始學習</a>`:`<span class="review-tag">待確認</span><button class="outline" data-action="playlistApprove" data-playlist="${esc(p.id)}" data-video="${esc(item.video)}">這是歌曲</button>`}</div></article>`}
+function playlistDetail(p){const music=(p.items||[]).filter(i=>i.kind==='music'),review=(p.items||[]).filter(i=>i.kind==='review'),blocked=(p.items||[]).filter(i=>i.kind==='blocked');main.innerHTML=`<div class="wrap page playlist-page">${crumb('#playlists','我的歌單')}<section class="playlist-head"><div><div class="eyebrow">YOUTUBE PLAYLIST</div><h1 class="page-title">${esc(p.name)}</h1><p class="desc">${music.length} 首可學習${review.length?' · '+review.length+' 部待確認':''}</p><p class="small">${esc(formatSyncTime(p.syncedAt))}</p></div><div class="actions"><a class="outline" href="${playlistUrl(p.id)}" target="_blank" rel="noopener noreferrer">在 YouTube 開啟 ${ic('external',14)}</a><button class="primary" data-action="playlistSync" data-playlist="${esc(p.id)}" ${playlistSyncing.has(p.id)?'disabled':''}>${ic('refresh',16)}${playlistSyncing.has(p.id)?'同步中…':'立即同步'}</button></div></section><div id="playlistSyncStatus" class="sync-message" role="status">${esc(p.message||'')}</div>${music.length?`<div class="playlist-songs">${music.map(i=>playlistRow(p,i)).join('')}</div>`:empty('music','尚未找到可學習歌曲','同步後，確認為歌曲的影片會出現在這裡。')}${review.length?`<details class="review-panel space" open><summary>需要你確認 · ${review.length} 部</summary><p class="small">音葉無法從影片標題確定這些內容是否為歌曲，因此不會直接混進學習清單。</p><div class="playlist-songs">${review.map(i=>playlistRow(p,i)).join('')}</div></details>`:''}${blocked.length?`<details class="review-panel space"><summary>已排除的非音樂內容 · ${blocked.length} 部</summary><div class="playlist-songs blocked">${blocked.map(i=>playlistRow(p,{...i,kind:'review'})).join('')}</div></details>`:''}<div class="danger-zone"><button class="text-btn" data-action="playlistDelete" data-playlist="${esc(p.id)}">移除這份歌單</button></div></div>`}
+
+async function importYoutubePlaylist(form){
+  const f=new FormData(form),id=parsePlaylistId(String(f.get('url')||'')),status=document.querySelector('#playlistImportStatus'),button=form.querySelector('button');
+  if(!id){status.textContent='請貼上一般 YouTube 歌單網址；自動混合歌單與單支影片網址無法匯入。';return}
+  if(playlistById(id)){location.hash='#playlists/'+encodeURIComponent(id);return}
+  if(playlistSyncing.has(id)){status.textContent='這份歌單正在匯入中。';return}
+  button.disabled=true;status.className='loading hint';status.textContent='正在讀取歌單與核對影片…';
+  const p={id,name:String(f.get('name')||'').trim(),url:playlistUrl(id),items:[]};
+  let registered=false;
+  function checkpoint(items,name){
+    if(registered && playlistById(id)!==p)return;
+    p.name ||= name || '我的 YouTube 歌單';
+    p.items=items.slice();
+    p.checkedAt=new Date().toISOString();
+    p.message='已讀取 '+items.length+' 部影片，正在確認其餘曲目…';
+    if(!registered){userPlaylists=[p,...userPlaylists];registered=true}
+    savePlaylists();
+  }
+  playlistSyncing.add(id);
+  try{
+    const result=await playlistDetails(id,[],(items,name)=>{
+      checkpoint(items,name);
+      if(form.isConnected)location.hash='#playlists/'+encodeURIComponent(id);
+      if(route==='playlists'&&routeArg===id)playlistDetail(p);
+    });
+    checkpoint(result.items,result.name);
+    p.syncedAt=p.checkedAt;
+    p.message=playlistResultMessage(result);
+    savePlaylists();
+    if(form.isConnected)location.hash='#playlists/'+encodeURIComponent(id);
+  }catch(e){
+    status.className='source-error small';
+    status.textContent=e.message||'歌單暫時無法匯入，請稍後重試。';
+    button.disabled=false;
+  }finally{
+    playlistSyncing.delete(id);
+    if(route==='playlists'&&routeArg===id&&playlistById(id)===p)playlistDetail(p);
+  }
+}
+
+function playlistResultMessage(result){
+  if(result.backup)return '已載入 '+result.items.length+' 部影片，含先前讀取的曲目。按「立即同步」可再取得最新清單。';
+  return '已讀取 '+result.items.length+' 部影片。'+(result.skipped?'略過 '+result.skipped+' 個無法使用的項目。':'')+
+    (result.partial?'目前僅能確認部分曲目，可按「立即同步」再讀取。':'');
+}
+
+async function readOfflinePlaylist(id){
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('otoha-playlist-v1/'+id));
+  const key=await crypto.subtle.importKey('raw',digest,'AES-GCM',false,['decrypt']);
+  const file=Array.from(new Uint8Array(digest).slice(0,12),n=>n.toString(16).padStart(2,'0')).join('');
+  const response=await fetch('playlist-cache/'+file+'.bin',{signal:AbortSignal.timeout(3500)});
+  if(!response.ok)return null;
+  const bytes=new Uint8Array(await response.arrayBuffer());
+  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},key,bytes.slice(12));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+
+async function syncYoutubePlaylist(id,silent=false){
+  const p=playlistById(id);if(!p||playlistSyncing.has(id))return;playlistSyncing.add(id);if(route==='playlists'&&routeArg===id)playlistDetail(p);
+  try{
+    const old=p.items||[],result=await playlistDetails(id,old);
+    const after=new Set(result.items.map(item=>item.video));
+    p.items=result.partial?[...result.items,...old.filter(item=>!after.has(item.video))]:result.items;
+    p.syncedAt=new Date().toISOString();p.checkedAt=p.syncedAt;
+    p.message=playlistResultMessage(result);savePlaylists();
+  }catch(e){p.checkedAt=new Date().toISOString();p.message='同步失敗：'+(e.message||'請稍後重試。');savePlaylists();if(!silent)notice('歌單同步失敗，請稍後重試。')}finally{playlistSyncing.delete(id);if(route==='playlists'&&routeArg===id)playlistDetail(p)}
+}
+function approvePlaylistItem(id,video){const p=playlistById(id),item=p?.items?.find(i=>i.video===video);if(!item)return;item.kind='music';p.message='已將〈'+(playlistSong(item)?.title||'這部影片')+'〉加入學習歌單。';savePlaylists();playlistDetail(p)}
+function deleteYoutubePlaylist(id){const p=playlistById(id);if(!p||!confirm('確定要移除「'+p.name+'」？歌曲筆記與收藏不會一併刪除。'))return;userPlaylists=userPlaylists.filter(x=>x.id!==id);savePlaylists();location.hash='#playlists'}

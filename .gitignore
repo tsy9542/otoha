@@ -1,0 +1,8 @@
+node_modules/
+.env*
+.dev.vars*
+*.pem
+dist/
+.wrangler/
+public/playlist-cache/
+.DS_Store

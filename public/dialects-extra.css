@@ -1,0 +1,13 @@
+.atlas-chapter{margin-block:1.8rem .2rem;border-top:1px solid var(--line,#dcded5);line-height:1.8}
+.atlas-chapter h3,.atlas-quiz legend{font-size:1.16rem;line-height:1.45;font-weight:750;color:#263a40}
+.atlas-story,.atlas-scene{margin-block:1.65rem}
+.atlas-chapter p{margin-block:.65rem}
+.atlas-chapter .atlas-quote{border-left:3px solid #64857f;padding:.35rem .85rem;background:#f1f5f1;color:#294947;font-size:1.2rem}
+.atlas-chapter .attribution{overflow-wrap:anywhere}
+.atlas-quiz{min-width:0;margin:1.6rem 0 0;padding:.25rem 1rem 1rem;border-radius:12px;border:1px solid #cedbd5;background:#f6f9f5}
+.atlas-quiz legend{padding-inline:.35rem}
+.atlas-choices{display:flex;gap:.45rem;flex-wrap:wrap}
+.atlas-choices .chip{max-width:100%;height:auto;white-space:normal;text-align:start;font-size:.95rem}
+.atlas-choices [aria-pressed=true]{border-color:#366759;background:#e1eee4;color:#214e40}
+.atlas-feedback:empty{display:none}
+.atlas-chapter .atlas-feedback{margin-bottom:0;color:#324b45}

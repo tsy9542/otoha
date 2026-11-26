@@ -1,2 +1,35 @@
-# otoha
-音葉 OTOHA — Learn Japanese through J-POP, synchronized lyrics and official music videos.
+# 音葉 OTOHA
+
+J-POP 日文學習網站。透過 YouTube 官方影片或音源、逐句歌詞及語言工具，練習閱讀、聽力與跟唱。
+
+## 功能
+
+- 搜尋歌曲、歌手、專輯及 YouTube 連結
+- 播放官方影片及音源，核對同步歌詞時間軸
+- JLPT 詞彙標記、詞形分析、羅馬拼音、中文翻譯
+- 個人收藏、學習筆記、YouTube 公開歌單匯入及同步
+- 歌手專頁、日本方言地圖
+
+## 本機執行
+
+需要 Node.js 22.13 以上，建議使用 Node.js 24 LTS。這個版本不需安裝其他 npm 套件。
+
+```bash
+npm start
+```
+
+瀏覽 http://localhost:5173。開發時可執行 `npm run dev`，修改伺服器程式後會自動重啟。
+
+## 程式架構
+
+- `public/`：HTML、CSS、JavaScript 前端、歌曲索引與語言學習工具
+- `worker/`：歌曲、歌詞及 YouTube 公開歌單資料查詢
+- `server.mjs`：獨立 Node.js HTTP 入口，沿用原本網站的 API 路由
+
+線上播放、查歌及歌詞依賴外部資料服務的可用性與權限。同步時間軸以檔案中記錄的版本及即時來源核對為準。Chrome 裝置翻譯可用時會優先在本機執行，其餘情況使用線上備援。字典與簡繁轉換表已附於專案。
+
+## 資料及授權
+
+學習紀錄、收藏與匯入歌單儲存在瀏覽器本機。此公開版本已移除個人歌單快取及 Sites 專用識別資訊，並以官方影片縮圖連結替代本機歌手圖片。
+
+原創程式採 MIT 授權。第三方套件、語言字典、地圖與媒體仍適用各自的授權或權利聲明；詳見相應目錄的 LICENSE 與 NOTICE。歌曲、歌詞和 YouTube 影片的著作權歸原權利人。

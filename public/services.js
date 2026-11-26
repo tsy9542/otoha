@@ -1,0 +1,161 @@
+'use strict';
+const norm=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\s・･._,'’()（）【】\-]/g,'');
+const artistData=[...(window.ARTISTS_DATA||[]),...(window.MORE_ARTISTS||[])];
+function artistOf(name){return artistData.find(a=>[a.name,a.latin,...a.aliases].some(n=>norm(n)===norm(name)))}
+const catalog=(()=>{const songs=[...(window.TRACKS||[]),...(window.DISCOVERY_TRACKS||[])];
+  for(const a of artistData){if(!songs.some(s=>s.video===a.song.video)&&!(window.MV_CATALOG||[]).some(s=>s.video===a.song.video))songs.push({...a.song,artist:a.name,id:'featured-'+a.id,official:'https://www.youtube.com/watch?v='+a.song.video})}
+  for(const item of window.NATORI_WORKS||[]){
+    const entry=songs.find(s=>s.artist==='なとり'&&s.title===item.title);
+    if(entry)Object.assign(entry,item);
+    else songs.push({...item,id:item.id||(item.video?'mv-'+item.video:'work-'+item.lyricUrl.split('/').filter(Boolean).pop()),artist:'なとり',artistAliases:['natori'],official:item.video?'https://www.youtube.com/watch?v='+item.video:'',type:'track'});
+  }
+  for(const row of window.OTOHA_CHANNEL_INDEX||[]){
+    const profile=artistOf(row.artist);
+    const names=[row.title,...row.aliases].map(norm);
+    const same=songs.find(s=>s.video===row.video||((profile?artistOf(s.artist)===profile:norm(s.artist)===norm(row.artist))&&names.includes(norm(s.title))));
+    if(same){
+      if(!same.video)same.video=row.video;
+      same.titleAliases=[...new Set([...(same.titleAliases||[]),row.title,...row.aliases])].filter(t=>t!==same.title);
+    }else{
+      const archived=(window.MV_CATALOG||[]).find(t=>t.video===row.video);
+      if(archived){archived.titles=[...new Set([...(archived.titles||[]),row.title,...row.aliases])];continue}
+      songs.push({id:'mv-'+row.video,title:row.title,artist:row.artist,titleAliases:row.aliases,video:row.video,artistAliases:profile?[profile.name,profile.latin,...profile.aliases]:[],official:'https://www.youtube.com/watch?v='+row.video});
+    }
+  }
+  return songs.map(s=>({...s,type:'track'}));})();
+const videoTracks=(window.MV_CATALOG||[]).map(m=>({id:'mv-'+m.video,type:'track',title:m.title,artist:m.artist,album:'',video:m.video,official:m.source,aliases:[...m.artists,...m.titles],artistAliases:m.artists,titleAliases:m.titles}));
+const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('otoha.1.'+key))??fallback}catch{return fallback}};
+const write=(key,value)=>{try{localStorage.setItem('otoha.1.'+key,JSON.stringify(value));return true}catch{return false}};
+let custom=read('custom',{}), savedSongs=read('songs',[]), savedWords=read('words',[]), historyIds=read('history',[]), imported=read('imports',{}), options=read('options',{meaning:true,examples:true,levels:['N5','N4','N3','N2','N1']});
+let onlineSongs={}, onlineLines={}, sourceMessages={}, translations={};
+const levels=['N5','N4','N3','N2','N1'];
+
+const retiredIds=new Set(['haru','kissaten','kaigan','radio','ame','tegami']);
+const getSong=id=>retiredIds.has(id)?undefined:catalog.find(t=>t.id===id)||videoTracks.find(t=>t.id===id)||onlineSongs[id]||custom[id];
+const fields=s=>[s.title,s.artist,s.album,s.kana,...(s.aliases||[]),...(s.titleAliases||[]),...(s.artist==='藤井 風'||s.artist==='藤井風'?['藤井風','藤井风','fujii kaze','kazefujii']:[]),...(s.artist==='米津玄師'?['米津玄师','kenshi yonezu','yonezu kenshi']:[]),...(artistOf(s.artist)?.aliases||[]),artistOf(s.artist)?.latin];
+function localSearch(q){const parts=q.trim().split(/\s+/).map(norm).filter(Boolean),joined=norm(q);return [...catalog,...videoTracks].filter(s=>{const all=fields(s).map(norm);return all.some(f=>f.includes(joined))||parts.every(p=>all.some(f=>f.includes(p)))})}
+function vidOf(raw){try{const u=new URL(/^https?:\/\//i.test(raw)?raw:'https://'+raw),h=u.hostname.toLowerCase().replace(/^www\./,'');if(!['youtube.com','m.youtube.com','music.youtube.com','youtu.be','youtube-nocookie.com'].includes(h))return null;let id=h==='youtu.be'?u.pathname.split('/')[1]:u.searchParams.get('v')||(/^\/(?:embed|shorts|live)\/([^/]+)/.exec(u.pathname)||[])[1];return /^[a-zA-Z0-9_-]{11}$/.test(id||'')?id:''}catch{return null}}
+async function fetchJSON(url,timeout=6500,init={}){const ctrl=new AbortController(),t=setTimeout(()=>ctrl.abort(),timeout);try{const r=await fetch(url,{...init,signal:ctrl.signal});if(!r.ok){
+  const error=Error('HTTP '+r.status);
+  if(r.status===429){
+    const retry=r.headers.get('Retry-After');
+    const ms=retry&&/^\d+$/.test(retry)?Number(retry)*1000:Date.parse(retry)-Date.now();
+    error.retryAfter=Number.isFinite(ms)?Math.max(1000,ms):30000;
+    if(new URL(url,location.href).hostname==='lrclib.net')lyricRetryAt=Math.max(lyricRetryAt,Date.now()+error.retryAfter);
+  }
+  throw error;
+}return await r.json()}finally{clearTimeout(t)}}
+let lyricRetryAt=0;
+const syncRequests=new Map();
+function syncJSON(url,timeout){
+  const entry=syncRequests.get(url);
+  if(entry&&entry.expires>Date.now())return entry.task;
+  if(syncRequests.size>=96)syncRequests.delete(syncRequests.keys().next().value);
+  const item={expires:Date.now()+120000};
+  item.task=requestSyncJSON(url,timeout).catch(e=>{
+    if(/HTTP 429/.test(e.message))item.expires=Date.now()+(e.retryAfter||30000);
+    else syncRequests.delete(url);
+    throw e;
+  });
+  syncRequests.set(url,item);return item.task;
+}
+async function requestSyncJSON(url,timeout){
+  const record=/^https:\/\/lrclib\.net\/api\/get\/(\d+)$/.exec(url);
+  for(let attempt=0;attempt<2;attempt++){
+    try{return await fetchJSON(attempt&&record?'/api/lyric-record?id='+record[1]:url,timeout)}
+    catch(error){
+      if(attempt||/HTTP (?:400|401|403|404|429)/.test(error.message)||error instanceof SyntaxError)throw error;
+      await new Promise(resolve=>setTimeout(resolve,450));
+    }
+  }
+}
+let appleInFlight=new Map();
+function apple(path,params){const url=new URL('https://itunes.apple.com/'+path);Object.entries(params).forEach(([k,v])=>url.searchParams.set(k,v));url.searchParams.set('country','jp');if(!url.searchParams.has('lang'))url.searchParams.set('lang','ja_jp');const key=url.href;if(appleInFlight.has(key))return appleInFlight.get(key);const req=new Promise((resolve,reject)=>{const name='otohaApple'+Math.random().toString(36).slice(2),sc=document.createElement('script');let finished=false;const done=(data,err)=>{if(finished)return;finished=true;clearTimeout(t);sc.remove();window[name]=()=>{};setTimeout(()=>{delete window[name]},30000);if(err)reject(err);else resolve(data.results||[])};const t=setTimeout(()=>done(null,Error('影片或曲庫服務逾時')),6500);window[name]=d=>done(d);sc.onerror=()=>done(null,Error('曲庫暫時無法連線'));url.searchParams.set('callback',name);sc.src=url;document.head.append(sc)});appleInFlight.set(key,req);req.catch(()=>appleInFlight.delete(key));return req}
+function mapApple(t){const equal=[...catalog,...videoTracks].find(s=>s.type==='track'&&([s.artist,...(s.artistAliases||[])].some(a=>norm(a)===norm(t.artistName))||(artistOf(s.artist)&&artistOf(s.artist)===artistOf(t.artistName)))&&[s.title,...(s.titleAliases||s.aliases||[])].some(k=>norm(k)===norm(t.trackName)));if(equal){if(!equal.album)equal.album=t.collectionName||'';if(!equal.artwork)equal.artwork=t.artworkUrl100||'';return equal;}const id='apple-'+t.trackId;return onlineSongs[id]={id,title:t.trackName,artwork:t.artworkUrl100||'',artist:t.artistName,artistId:t.artistId,album:t.collectionName||'',duration:Math.round((t.trackTimeMillis||0)/1000),official:t.trackViewUrl,type:'track'}}
+async function searchApple(q){const profile=artistOf(q);q=profile?.name||q;
+const artistTracks=profile?findAppleArtists(q).then(async rows=>{
+  const exact=rows.filter(r=>artistOf(r.artistName)?.id===profile.id);
+  if(exact.length!==1)return [];
+  const id=exact[0].artistId;
+  return (await apple('lookup',{id,entity:'song',limit:200})).filter(r=>r.kind==='song'&&r.artistId===id);
+}).catch(()=>[]):Promise.resolve([]);
+const results=await Promise.allSettled([apple('search',{term:q,media:'music',entity:'song',limit:100}),apple('search',{term:q,media:'music',entity:'album',limit:5})]);const ok=results.filter(r=>r.status==='fulfilled');const artistRows=await artistTracks;if(!ok.length&&!artistRows.length)throw Error('暫時無法連上日本區曲庫');let songs=[...artistRows,...(results[0].value||[])].filter(t=>!profile||artistOf(t.artistName)?.id===profile.id),albums=results[1].value||[];const exact=albums.filter(a=>norm(a.collectionName)===norm(q)||norm(a.collectionName?.replace(/\s[-–]\s(?:EP|Single)$/i,''))===norm(q)).slice(0,2);if(exact.length){const ids=await Promise.allSettled(exact.map(a=>apple('lookup',{id:a.collectionId,entity:'song',limit:200})));const albumTracks=ids.flatMap(v=>v.status==='fulfilled'?v.value.filter(s=>s.trackId):[]);songs=[...albumTracks,...songs]}const seen=new Set();return songs.filter(t=>t.trackId&&t.trackName&&t.artistName).map(mapApple).filter(s=>{const key=norm(s.title)+'|'+norm(s.artist);if(seen.has(key))return false;seen.add(key);return true})}
+async function metadata(id){const watch='https://www.youtube.com/watch?v='+id;for(const origin of ['https://www.youtube.com/oembed?format=json&url=','https://noembed.com/embed?url=']){try{const d=await fetchJSON(origin+encodeURIComponent(watch),4300);if(d.title)return d}catch{}}return null}
+function videoSong(id,d={}){const raw=d.title||'',clean=raw.replace(/【[^】]*(?:MV|Video|Music|公式)[^】]*】|[（(\[][^(\[）)]*(?:MV|video|official|歌詞|lyrics)[^）)\]]*[）)\]]/ig,'').trim();let artist=(d.author_name||'').replace(/\s*[-–]\s*Topic$|\s*(Official( YouTube)?( Channel)?|公式チャンネル)$/ig,'').trim();let title=clean;const bracket=clean.match(/^(.+?)[「『](.+?)[」』]/);const parts=clean.split(/\s+[–—-]\s+|\s*\/\s*/);if(bracket){artist=bracket[1].trim();title=bracket[2].trim()}else if(parts.length>1){if(artist&&norm(parts[1]).includes(norm(artist))){title=parts[0];artist=parts[1]}else{artist=parts[0];title=parts.slice(1).join(' - ')}}const entry={id:'yt-'+id,title:title||'YouTube 影片',artist:artist||'',album:'',video:id,official:'https://www.youtube.com/watch?v='+id,type:'track'};onlineSongs[entry.id]=entry;return entry}
+function remember(s){if(!catalog.some(t=>t.id===s.id)){custom[s.id]=s;write('custom',custom)}historyIds=[s.id,...historyIds.filter(x=>x!==s.id)].slice(0,25);write('history',historyIds)}
+const baseLex=[...(window.LEXICON||[]),...[...(window.STUDY_WORDS||[]),...catalog.flatMap(s=>s.vocab||[])].map(w=>({...w,forms:[w.surface,w.base]}))];
+const byFirst=new Map();const knownForms=new Set();for(const w of baseLex){for(const form of new Set([w.base,...w.forms||[]])){if(!form||knownForms.has(form))continue;knownForms.add(form);if(!byFirst.has(form[0]))byFirst.set(form[0],[]);byFirst.get(form[0]).push({form,w})}}
+for(const group of byFirst.values())group.sort((a,b)=>b.form.length-a.form.length);
+const segmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter('ja',{granularity:'word'}):null;
+function analyze(jp){const seg=segmenter?new Set([...segmenter.segment(jp)].flatMap(s=>[s.index,s.index+s.segment.length])):null,words=[];for(let i=0;i<jp.length;){const hit=(byFirst.get(jp[i])||[]).find(({form})=>jp.startsWith(form,i)&&(!seg||form.length>1&&/[一-龯々]/.test(form)&&seg.has(i)||seg.has(i)&&seg.has(i+form.length)));if(!hit){i++;continue}words.push({...hit.w,surface:hit.form,at:i});i+=hit.form.length}const g=(window.GRAMMAR||[]).find(x=>x.pattern.test(jp));return {jp,words,grammar:g?g.name+'｜'+g.grammar:'',ex:g?.ex||'',exZh:g?.exZh||'',zh:''}}
+function parseLines(text){return parseLyricSheet(text).lines}
+function shortVersions(arr){return arr.map(s=>norm(s)).filter(Boolean)}
+const lyricsInFlight=new Map();
+function musicSourceURL(song,mode,params={}){
+  const query=new URLSearchParams({mode,...params});
+  const a=artistOf(song.artist);
+  for(const title of new Set([song.title,...(song.titleAliases||[])].filter(Boolean)))query.append('title',title);
+  for(const artist of new Set([song.artist,a?.latin,...(song.artistAliases||[]),...(a?.aliases||[])].filter(Boolean)))query.append('artist',artist);
+  return query;
+}
+function getLyrics(song){
+  if(lyricsInFlight.has(song.id))return lyricsInFlight.get(song.id);
+  const initialAliases=(song.titleAliases||[]).length;
+  const enrich=addStorefrontAlias(song).catch(()=>{});
+  const task=findLyrics(song).catch(async error=>{
+    await enrich;
+    if((song.titleAliases||[]).length>initialAliases)return findLyrics(song);
+    throw error;
+  }).finally(()=>lyricsInFlight.delete(song.id));
+  lyricsInFlight.set(song.id,task);
+  return task;
+}
+function lyricSearchLink(song){
+  return 'https://www.uta-net.com/search/?'+new URLSearchParams({Aselect:'2',Keyword:song.title});
+}
+async function findLyrics(s){const name=s.title,artist=s.artist;if(!artist||!name||name==='YouTube 影片')throw Error('請先填寫歌名與歌手，或直接貼上歌詞。');const base='https://lrclib.net/api/';const matches=d=>d&&!d.instrumental&&(d.plainLyrics||d.syncedLyrics)&&/[ぁ-ヾ]/.test(d.plainLyrics||d.syncedLyrics);
+if(s.readingRecord){
+  const r=s.readingRecord;
+  try{
+    const url=base+'get/'+r.record, d=await fetchJSON(url,4500);
+    if(d.id===r.record&&d.trackName===r.trackName&&d.artistName===r.artistName&&matches(d)){
+      const sheet=parseLyricSheet(d.plainLyrics||d.syncedLyrics);
+      if(sheet.lines.length)return {...sheet,url};
+    }
+  }catch{}
+}
+const path=(p,v)=>base+p+'?'+new URLSearchParams(v);
+const profile=artistOf(artist);
+const lookupNames=[...new Set([name,...(s.titleAliases||[])].filter(Boolean))].slice(0,4);
+const lookupArtists=[...new Set([artist,profile?.latin,...(s.artistAliases||[])].filter(Boolean))].slice(0,3);
+const urls=lookupNames.flatMap(track_name=>lookupArtists.map(artist_name=>path('search',{track_name,artist_name})));
+const uta=/^https:\/\/www\.uta-net\.com\/song\/(\d+)\/$/.exec(s.lyricUrl||'')?.[1]||'';
+const query=musicSourceURL(s,'lyrics',{uta});
+const [server,foundSets]=await Promise.all([
+  fetchJSON('/api/music-sources?'+query,6500).catch(()=>null),
+  Date.now()<lyricRetryAt?[]:Promise.allSettled(urls.map(url=>syncJSON(url,4500)))
+]);
+if(!s.lyricUrl&&server?.urls?.length===1)s.lyricUrl=server.urls[0];
+const result=[...(server?.records||[]),...foundSets.flatMap(x=>x.status==='fulfilled'&&Array.isArray(x.value)?x.value:[])];
+const names=shortVersions(lookupNames),artists=shortVersions([...lookupArtists,profile?.name,...(profile?.aliases||[])]);
+const album=norm(s.album),duration=Number(s.duration)||0;
+const candidates=result.filter(d=>matches(d)&&names.includes(norm(d.trackName))&&artists.includes(norm(d.artistName)));
+const score=d=>(album&&norm(d.albumName)===album?16:0)+(duration&&Math.abs(d.duration-duration)<3?10:0)+(d.plainLyrics?8:0)+(d.syncedLyrics?6:0)+Math.min(6,(d.plainLyrics||d.syncedLyrics).split('\n').length/15);
+for(const found of candidates.sort((a,b)=>score(b)-score(a))){
+  const plain=String(found.plainLyrics||'').trim(),timed=String(found.syncedLyrics||'').trim();
+  let sheet=parseLyricSheet(timed||plain);
+  if(!sheet.lines.length)continue;
+  if(timed&&plain){
+    const reference=plain.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+    if(lyricFingerprint(reference.join(''))!==lyricFingerprint(sheet.lines.map(l=>l.jp).join('')))sheet=parseLyricSheet(plain);
+  }
+  return {...sheet,url:base+'get/'+found.id};
+}
+throw Error('未找到相符日文歌詞。可貼上歌詞或帶有時間標記的 LRC。');
+}
+async function translateLine(sentence){
+  const result=await window.otohaTranslateRows([sentence]);
+  const row=result.rows[0];
+  if(!row?.text)throw Error(row?.kind==='quota'?'線上翻譯額度已用完。若瀏覽器支援，可啟用裝置翻譯。':'翻譯暫時無法取得，可重試或填入自己的譯文。');
+  return row.text;
+}
