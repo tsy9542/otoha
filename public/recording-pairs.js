@@ -1,6 +1,7 @@
 'use strict';
 // Source text is looked up when the song opens. Cues belong to one YouTube ID.
 window.OTOHA_AUDIO_BY_SONG = {
+  "mv-pdkXf2Ztunk": "b8moMEe1UZc",
   "mv-rZc8oNQhFmk": "EWW5vWbS8_c",
   "mv-GQrppVgwz5o": "-1nkZITZ4l8",
   "mv-FqWBQv7h_3I": "VMR2-KeE6Qk",
@@ -47,6 +48,7 @@ window.OTOHA_AUDIO_BY_SONG = {
   "mv-YOYeJn4mz8M": "BE5Z5myRCak"
 };
 Object.assign(window.MV_LYRIC_PAIRS,{
+  "b8moMEe1UZc": {"record":22558635,"title":"ずうっといっしょ!","artist":"キタニタツヤ","seconds":184.5,"channelId":"UChMOQ1DOaMPHX_KtFhRQszw"},
   "EWW5vWbS8_c": {
     "record": 24943989,
     "title": "Little Bouquet",
@@ -392,6 +394,7 @@ Object.assign(window.MV_LYRIC_PAIRS,{
   }
 });
 Object.assign(window.OTOHA_CUE_PROFILES,{
+  "b8moMEe1UZc":{"seconds":184.5,"times":[21.04,24.66,28.01,31.66,33.78,42.16,45.85,49.33,53.04,55.1,58.08,59.74,61.49,64.83,70.59,74.31,76.26,77.86,80.07,81.62,83.65,99.13,102.82,106.24,109.8,111.9,114.91,116.62,118.33,120.99,124.38,127.67,131.26,134.6,138.13,141.74,145.36,147.39,148.99,151.1,152.79,154.86,156.54],"fingerprints":["k4hsp8","1t0sxk5","2yrmao","1awo0v4","1k56qzc","nu71zh","qy0lv2","1cme929","1x1uiym","qfueti","1e7khll","1i4949n","hydifu","1na2zke","uasyg2","upm07u","zeumsh","16pmkx0","1039c52","zf12i8","1ad2duj","y3ga54","tlzzi5","xjp6ka","1x1uiym","bq5a5o","oen498","f9j56m","4hzv98","1zfrfb","bml0rx","uasyg2","1aaqqpu","1ha30fk","18lmgdo","uasyg2","upm07u","zeumsh","16pmkx0","1039c52","zf12i8","ocfmn7","1dp1y9l"],"gaps":[37.63,87.56],"end":159.04},
   "EWW5vWbS8_c":{"seconds":252,"times":[23.85,29.8,35.85,42.29,48.25,60.17,71.89,77.81,83.36,89.01,95.8,101.73,107.37,113.17,128.89,134.76,140.77,147.07,153.22,176.7,182.87,188.27,194.06,200.81,206.78,212.34,218.22,224.22,230.26],"fingerprints":["le1iia","1sa8xco","12x78kl","1asmtrj","11qiodf","ivtjik","14r8jbw","zgw4vv","1l2ecgz","o69kuq","2ofzcs","l6t26v","1p3ty0p","14qclis","1d40rsh","95atkn","1j5j7ji","1nti0x9","gxbzvg","wgnlcb","16b35jw","1ejzxsi","73n788","2ofzcs","l6t26v","1p3ty0p","14qclis","1l2ecgz","cwhmu6"],"end":238.33,"gaps":[]},
   "-1nkZITZ4l8":{"seconds":269,"times":[2.81,8.63,23.03,29.38,35.27,41.35,49.89,61.53,70.77,73.16,77.15,80.34,83.25,85.14,90.1,95.96,102.37,108.41,114.38,122.75,134.61,143.73,146.11,150.47,152,156.29,158.09,162.13,168.13,171.08,174.25,180.14,182.8,192.99,195.32,199.38,202.55,205.42,207.21,211.82,217.49,219.27,223.35,226.24,229.41,231.25,236.2,240.78,246.56,250.38,255.24,262.18],"fingerprints":["iatnba","bt3a74","1r4ntgx","11n52rg","1rj85my","1tyjkqw","1hjojli","3ej402","ztlo6m","6fuzvb","1b19p72","121i41i","l70jx3","1an4zb6","dh35r6","5buwxl","1bd05sn","15jpybj","5dea9y","1vcaabm","4ihiry","ztlo6m","1vyenvy","orzkxx","95mg80","1q9lnj5","10eozc0","1y5oayl","1ju5dcf","96mq11","1aslbo6","2x2822","17thhqw","ztlo6m","6fuzvb","1b19p72","121i41i","l70jx3","jyps12","i5g68o","hkn9u5","n71knn","97xfqk","vh7s1g","l70jx3","36nxok","7knp3k","dncwdt","m93qdx","iatnba","1rv5tue","ra2dx2"],"end":265.12,"gaps":[11.82]},
   "VMR2-KeE6Qk":{"seconds":208,"times":[17.22,26.25,35.16,43.71,48.25,52.25,57.23,61.98,66.14,78.69,88.52,93.14,98.38,102.65,107.13,111.33,115.18,119.55,125.05,133.77,141.12,146.12,150.81,155.15,160.76,163.02,165.22,167.33,169.51,174.27,185.52],"fingerprints":["6d6raf","1emeq8n","wl1bzx","2219cx","1vwjipf","1i88yb","5u2pqq","hzmzjo","2g26ir","1xsx2m5","1dgsfqm","bdedhm","1j8s0e6","4ao89x","j7ei2j","e4brlu","1tr57b5","1l8vkzw","1m3asz5","1x7eym","1i88yb","5u2pqq","hzmzjo","2g26ir","wd9sec","te56zv","zn2bht","10uoia3","1dt9vud","1xmtzpa","1xsx2m5"],"end":188.33,"gaps":[]},
