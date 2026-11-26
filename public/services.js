@@ -70,7 +70,15 @@ async function requestSyncJSON(url,timeout){
   }
 }
 let appleInFlight=new Map();
-function apple(path,params){const url=new URL('https://itunes.apple.com/'+path);Object.entries(params).forEach(([k,v])=>url.searchParams.set(k,v));url.searchParams.set('country','jp');if(!url.searchParams.has('lang'))url.searchParams.set('lang','ja_jp');const key=url.href;if(appleInFlight.has(key))return appleInFlight.get(key);const req=new Promise((resolve,reject)=>{const name='otohaApple'+Math.random().toString(36).slice(2),sc=document.createElement('script');let finished=false;const done=(data,err)=>{if(finished)return;finished=true;clearTimeout(t);sc.remove();window[name]=()=>{};setTimeout(()=>{delete window[name]},30000);if(err)reject(err);else resolve(data.results||[])};const t=setTimeout(()=>done(null,Error('影片或曲庫服務逾時')),6500);window[name]=d=>done(d);sc.onerror=()=>done(null,Error('曲庫暫時無法連線'));url.searchParams.set('callback',name);sc.src=url;document.head.append(sc)});appleInFlight.set(key,req);req.catch(()=>appleInFlight.delete(key));return req}
+function apple(path,params){
+  const query=new URLSearchParams({operation:path,...params});
+  const key=query.toString();
+  if(appleInFlight.has(key))return appleInFlight.get(key);
+  const req=fetchJSON('/api/apple?'+key,8500).then(data=>data.results||[]);
+  appleInFlight.set(key,req);
+  req.finally(()=>appleInFlight.delete(key)).catch(()=>{});
+  return req;
+}
 function mapApple(t){const equal=[...catalog,...videoTracks].find(s=>s.type==='track'&&([s.artist,...(s.artistAliases||[])].some(a=>norm(a)===norm(t.artistName))||(artistOf(s.artist)&&artistOf(s.artist)===artistOf(t.artistName)))&&[s.title,...(s.titleAliases||s.aliases||[])].some(k=>norm(k)===norm(t.trackName)));if(equal){if(!equal.album)equal.album=t.collectionName||'';if(!equal.artwork)equal.artwork=t.artworkUrl100||'';return equal;}const id='apple-'+t.trackId;return onlineSongs[id]={id,title:t.trackName,artwork:t.artworkUrl100||'',artist:t.artistName,artistId:t.artistId,album:t.collectionName||'',duration:Math.round((t.trackTimeMillis||0)/1000),official:t.trackViewUrl,type:'track'}}
 async function searchApple(q){const profile=artistOf(q);q=profile?.name||q;
 const artistTracks=profile?findAppleArtists(q).then(async rows=>{

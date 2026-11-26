@@ -3,17 +3,10 @@ import { stat, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve, extname, sep } from 'node:path';
 import { Readable } from 'node:stream';
-import { readPlaylistPage } from './worker/playlist.mjs';
-import { songLookup, lyricRecord } from './worker/song.mjs';
-import { musicSources } from './worker/music-sources.mjs';
+import { handleAPI } from './worker/api.mjs';
+import { secureResponse } from './worker/security.mjs';
 
 const root = fileURLToPath(new URL('./public/', import.meta.url));
-const handlers = new Map([
-  ['/api/playlist', readPlaylistPage],
-  ['/api/song', songLookup],
-  ['/api/lyric-record', lyricRecord],
-  ['/api/music-sources', musicSources]
-]);
 const contentTypes = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -27,10 +20,9 @@ const contentTypes = {
   '.md': 'text/plain; charset=utf-8'
 };
 
-async function handle(request) {
+async function handle(request,client) {
   const url = new URL(request.url);
-  const handler = handlers.get(url.pathname);
-  if (handler) return handler(request);
+  if (url.pathname.startsWith('/api/')) return handleAPI(request,{},client);
   if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null,{status:405});
   const path = resolve(root, '.' + decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname));
   if (!path.startsWith(root.endsWith(sep) ? root : root + sep)) return new Response('Not found',{status:404});
@@ -55,7 +47,9 @@ createServer(async (incoming, outgoing) => {
       init.body = Readable.toWeb(incoming);
       init.duplex = 'half';
     }
-    const response = await handle(new Request(new URL(incoming.url, 'http://localhost'), init));
+    const origin='http://'+(incoming.headers.host||'localhost');
+    const request=new Request(new URL(incoming.url,origin),init);
+    const response=secureResponse(await handle(request,incoming.socket.remoteAddress),new URL(request.url).pathname);
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
     if (response.body) Readable.fromWeb(response.body).pipe(outgoing);
     else outgoing.end();

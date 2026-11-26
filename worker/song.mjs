@@ -1,3 +1,4 @@
+import { safeUpstream } from './upstream.mjs';
 // Look up public release metadata. A studio timeline is only joined to the
 // distributor's audio upload, never to the music video that led to the search.
 import recordingIndex from './recording-index.json' with {type:'json'};
@@ -10,7 +11,7 @@ class VideoUnavailable extends Error {}
 const knownVersion = /(?:\blive\b|\bremix\b|\bcover(?:ed)?\b|\bacoustic\b|\binstrumental\b|short ver|弾き語り|歌ってみた|カバー|ライブ版|現場版)/i;
 
 async function upstream(url, init={}) {
-  const result=await fetch(url,{...init,signal:AbortSignal.timeout(6000)});
+  const result=await safeUpstream(url,{...init,signal:AbortSignal.timeout(6000)});
   if(!result.ok)throw Error('Source HTTP '+result.status);
   return result;
 }

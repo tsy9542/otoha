@@ -1,3 +1,5 @@
+import recordingIndex from './recording-index.json' with {type:'json'};
+import { safeUpstream } from './upstream.mjs';
 import { inspectVideo, findRecording, lyricCandidates } from './song.mjs';
 
 const idPattern = /^[\w-]{11}$/;
@@ -8,7 +10,7 @@ const japan = 'https://www.uta-net.com';
 const youtube = 'https://www.youtube.com';
 
 async function get(url, type='text') {
-  const r=await fetch(url,{signal:AbortSignal.timeout(5000)});
+  const r=await safeUpstream(url,{signal:AbortSignal.timeout(5000)});
   if(!r.ok) throw Error('Source HTTP '+r.status);
   return r[type]();
 }
@@ -28,7 +30,10 @@ async function videoSearch(url,titles,artists) {
   if(!/^[A-Z]{2}$/.test(region)) return [];
   const terms=[titles[0]+' '+artists[0],(titles.find(t=>/^[\x20-\x7e]+$/.test(t))||titles[1]||titles[0])+' '+(artists.find(a=>/^[\x20-\x7e]+$/.test(a))||artists[0])];
   const exclusions=list(url,'exclude').filter(x=>idPattern.test(x));
-  const allowedChannels=list(url,'channel').filter(x=>/^UC[\w-]{22}$/.test(x));
+  const trustedChannels=new Set(Object.values(recordingIndex)
+    .filter(record=>record.channelId&&record.artists?.some(artist=>has(artists,artist)))
+    .map(record=>record.channelId));
+  const allowedChannels=list(url,'channel').filter(channel=>trustedChannels.has(channel));
   const searches=[...new Set(terms)].map(async search_query=>{
     const html=await get(youtube+'/results?'+new URLSearchParams({search_query,gl:region,hl:'zh-TW'}));
     const json=html.match(/var ytInitialData\s*=\s*(\{.*?\});\s*<\/script>/s)?.[1];

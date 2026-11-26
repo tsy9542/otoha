@@ -1,3 +1,4 @@
+import { safeUpstream } from './upstream.mjs';
 const youtube = 'https://www.youtube.com';
 const reply = (value,status=200) => Response.json(value,{status,headers:{'Cache-Control':'private, no-store'}});
 
@@ -49,14 +50,14 @@ export async function readPlaylistPage(request) {
     const signal = AbortSignal.timeout(9500);
     if (cursor) {
       const context = {client:{clientName:'WEB',clientVersion:version,hl:'en',gl:'TW',visitorData:visitor}};
-      const response = await fetch(youtube+'/youtubei/v1/browse?prettyPrint=false',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({context,continuation:cursor}),signal});
+      const response = await safeUpstream(youtube+'/youtubei/v1/browse?prettyPrint=false',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({context,continuation:cursor}),signal});
       if (!response.ok) throw Error('continuation');
       const data = await response.json();
       const actions = data.onResponseReceivedActions || data.onResponseReceivedEndpoints;
       if (!actions?.some(action=>Array.isArray(action.appendContinuationItemsAction?.continuationItems) || Array.isArray(action.reloadContinuationItemsCommand?.continuationItems))) throw Error('page shape');
       return reply(collect(actions));
     }
-    const response = await fetch(youtube+'/playlist?list='+encodeURIComponent(id),{signal});
+    const response = await safeUpstream(youtube+'/playlist?list='+encodeURIComponent(id),{signal});
     if (!response.ok) throw Error('listing');
     const html = await response.text();
     const data = JSON.parse(html.match(/var ytInitialData\s*=\s*(\{.*?\});\s*<\/script>/s)?.[1] || 'null');

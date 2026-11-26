@@ -1,0 +1,19 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), payment=(), usb=(), geolocation=(self), translator=(self)
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+
+/
+  X-Frame-Options: DENY
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://i.ytimg.com https://*.mzstatic.com https://upload.wikimedia.org; connect-src 'self' https://lrclib.net https://api.mymemory.translated.net https://www.youtube.com https://noembed.com https://www.wikidata.org https://ja.wikipedia.org https://en.wikipedia.org; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; media-src 'self' blob: https://upload.wikimedia.org; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+/index.html
+  X-Frame-Options: DENY
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://i.ytimg.com https://*.mzstatic.com https://upload.wikimedia.org; connect-src 'self' https://lrclib.net https://api.mymemory.translated.net https://www.youtube.com https://noembed.com https://www.wikidata.org https://ja.wikipedia.org https://en.wikipedia.org; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; media-src 'self' blob: https://upload.wikimedia.org; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+/live-widget-frame
+  X-Frame-Options: SAMEORIGIN
+  Content-Security-Policy: default-src 'none'; script-src 'self' https://widgetv3.bandsintown.com; style-src 'self' 'unsafe-inline' https://*.bandsintown.com; img-src data: https:; font-src https://*.bandsintown.com; connect-src https://*.bandsintown.com; frame-src https://*.bandsintown.com; base-uri 'none'; form-action 'none'; frame-ancestors 'self'
+
+/live-widget-frame.html
+  X-Frame-Options: SAMEORIGIN
+  Content-Security-Policy: default-src 'none'; script-src 'self' https://widgetv3.bandsintown.com; style-src 'self' 'unsafe-inline' https://*.bandsintown.com; img-src data: https:; font-src https://*.bandsintown.com; connect-src https://*.bandsintown.com; frame-src https://*.bandsintown.com; base-uri 'none'; form-action 'none'; frame-ancestors 'self'
