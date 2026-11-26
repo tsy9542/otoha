@@ -33,3 +33,23 @@ test('local-only translation makes no remote translation request', async () => {
   assert.equal(result.rows[0].kind,'device');
   assert.equal(requests,0);
 });
+
+test('wrong-language timed hits and pinned plain text allow the alternate Japanese title lookup', async () => {
+  const c = client(['services.js', 'timing.js', 'alignment.js']);
+  c.analyze = jp => ({jp});
+  c.musicSourceURL = () => '';
+  const record = {id:1, artistName:'Tester', trackName:'夜', plainLyrics:'よる\nあさ'};
+  const hits = [];
+  c.fetchJSON = async () => ({records:[{...record, id:2, plainLyrics:'yoru', syncedLyrics:'[00:01]yoru'}]});
+  c.syncJSON = async url => {
+    hits.push(url);
+    if (url.endsWith('/get/1')) return record;
+    if (new URL(url).searchParams.get('track_name') === 'Night') {
+      return [{...record, id:3, trackName:'Night', syncedLyrics:'[00:01]よる\n[00:04]あさ'}];
+    }
+    return [];
+  };
+  const sheet = await c.findLyrics({artist:'Tester',title:'夜',titleAliases:['Night'],readingRecord:{record:1}});
+  assert.equal(hits.length,3);
+  assert.equal(sheet.lines[1].t,4);
+});
