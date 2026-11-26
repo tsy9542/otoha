@@ -1,43 +1,6 @@
-/* 音葉的跟唱讀音。自編短歌優先採用逐句校讀稿；其他內容使用本機形態分析。 */
+/* 以本機形態分析產生跟唱羅馬拼音。 */
 (() => {
   'use strict';
-  const curatedLines = [
-    ['春のホームに風が吹く', 'はる の ホーム に かぜ が ふく'],
-    ['白い切符を握ったまま', 'しろい きっぷ を にぎった まま'],
-    ['君に言えなかった言葉を', 'きみ に いえなかった ことば を'],
-    ['次の駅まで連れていく', 'つぎ の えき まで つれて いく'],
-    ['となりの席は空けておく', 'となり の せき わ あけて おく'],
-
-    ['閉店間際の喫茶店', 'へいてん まぎわ の きっさてん'],
-    ['冷めたコーヒーに月が揺れる', 'さめた コーヒー に つき が ゆれる'],
-    ['向かいの椅子を戻せずに', 'むかい の いす を もどせずに'],
-    ['君の返事を待っている', 'きみ の へんじ を まって いる'],
-    ['時計ばかりが話してる', 'とけい ばかり が はなしてる'],
-
-    ['海のそばのバス停で', 'うみ の そば の バスてい で'],
-    ['砂に君の顔を描いた', 'すな に きみ の かお を かいた'],
-    ['波が少しずつ消していく', 'なみ が すこし ずつ けして いく'],
-    ['最後のバスを見送って', 'さいご の バス を みおくって'],
-    ['ひとり、海沿いの道を行く', 'ひとり、 うみぞい の みち を ゆく'],
-
-    ['午前零時、音量を下げる', 'ごぜん れいじ、 おんりょう を さげる'],
-    ['雑音の向こうから流れてくる', 'ざつおん の むこう から ながれて くる'],
-    ['知らない町の天気予報', 'しらない まち の てんき よほう'],
-    ['誰かの明日が聞こえてくる', 'だれか の あした が きこえて くる'],
-    ['ラジオを消しかけて、手を止める', 'ラジオ を けしかけて、 て を とめる'],
-
-    ['濡れた歩道に灯りがにじむ', 'ぬれた ほどう に あかり が にじむ'],
-    ['信号が青に変わるまで', 'しんごう が あお に かわる まで'],
-    ['傘の中で息をつく', 'かさ の なか で いき を つく'],
-    ['向こう岸みたいな歩道から', 'むこうぎし みたいな ほどう から'],
-    ['透明な傘が渡ってくる', 'とうめいな かさ が わたって くる'],
-
-    ['便箋の隅に海を描く', 'びんせん の すみ に うみ を かく'],
-    ['「ご無沙汰しています」と書いたけど', '「ごぶさた して います」と かいた けど'],
-    ['よそよそしくて、線を引く', 'よそよそしくて、 せん を ひく'],
-    ['「元気？」の二文字から始めよう', '「げんき？」の ふたもじ から はじめよう'],
-    ['封をするころ、蝉が鳴く', 'ふう を する ころ、 せみ が なく']
-  ];
   const sounds = new Map();
   const addSounds = (kana, latin) => kana.split(' ').forEach((k, i) => sounds.set(k, latin.split(' ')[i]));
   addSounds('あ い う え お', 'a i u e o');
@@ -89,8 +52,6 @@
     }
     return result+(geminate?'’':'');
   }
-  const curated = new Map(curatedLines.map(([surface,reading])=>[surface.normalize('NFKC').replace(/\s/g,''),romanizeKana(reading)]));
-  const sourceKey = text => text.normalize('NFKC').replace(/\s/g,'');
   const localReadings = new Map();
   const knownPhrases = new Map([
     ['こんにちは','こんにちわ'], ['こんばんは','こんばんわ'],
@@ -102,7 +63,7 @@
   let sharedWorker, requestSerial=0, retryAfter=0;
   const waits=new Map();
 
-  // The worker loads a pinned, same-origin dictionary only when an uncurated line needs it.
+  // The worker loads a pinned, same-origin dictionary only when a line needs it.
   // Any unavailable dictionary, unknown kanji, or unusual artist reading falls back to
   // known readings + visible Japanese; it never invents readings for unknown characters.
   function stopWorker() {
@@ -197,8 +158,6 @@
     const input=lines.map(line=>String(line??''));
     const missing=new Map();
     const out=input.map((line,i)=>{
-      const key=sourceKey(line);
-      if(curated.has(key))return curated.get(key);
       if(cache.has(line))return cache.get(line);
       if(!hasKana.test(line)&&!kanji.test(line))return line;
       if(!missing.has(line))missing.set(line,[]);

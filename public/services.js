@@ -30,6 +30,7 @@ let custom=read('custom',{}), savedSongs=read('songs',[]), savedWords=read('word
 let onlineSongs={}, onlineLines={}, sourceMessages={}, translations={};
 const levels=['N5','N4','N3','N2','N1'];
 
+// Ignore retired song IDs in persisted browser data.
 const retiredIds=new Set(['haru','kissaten','kaigan','radio','ame','tegami']);
 const getSong=id=>retiredIds.has(id)?undefined:catalog.find(t=>t.id===id)||videoTracks.find(t=>t.id===id)||onlineSongs[id]||custom[id];
 const fields=s=>[s.title,s.artist,s.album,s.kana,...(s.aliases||[]),...(s.titleAliases||[]),...(s.artist==='藤井 風'||s.artist==='藤井風'?['藤井風','藤井风','fujii kaze','kazefujii']:[]),...(s.artist==='米津玄師'?['米津玄师','kenshi yonezu','yonezu kenshi']:[]),...(artistOf(s.artist)?.aliases||[]),artistOf(s.artist)?.latin];

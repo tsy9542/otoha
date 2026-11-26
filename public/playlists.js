@@ -145,20 +145,6 @@ async function playlistDetails(id,previous=[],onPage){
     seenTokens.add(page.cursor);
     state={id,cursor:page.cursor,version:page.version??state.version,visitor:page.visitor??state.visitor};
   } while(state.cursor);
-  // An offline copy is addressable only with the original playlist link.
-  // It is never evidence that a video was removed from YouTube.
-  const backup = await readOfflinePlaylist(id).catch(()=>null);
-  if(backup){
-    const fresh = new Set(rows.map(row=>row.video));
-    for(const data of backup.tracks){
-      if(fresh.has(data.video))continue;
-      const known=playlistKnownSong(data.video),song=known||videoSong(data.video,data);
-      rows.push(old.get(data.video)||{video:data.video,songId:song.id,
-        song:{id:song.id,video:data.video,title:song.title,artist:song.artist,type:'track'},
-        kind:playlistItemKind(song,data,known)});
-    }
-    return {items:rows,name:name||backup.name,skipped,partial:true,backup:true};
-  }
   if(rows.length)return {items:rows,name,skipped,partial:true};
   const ids=await ytPlaylistIds(id);
   let finished = 0;
@@ -237,20 +223,8 @@ async function importYoutubePlaylist(form){
 }
 
 function playlistResultMessage(result){
-  if(result.backup)return '已載入 '+result.items.length+' 部影片，含先前讀取的曲目。按「立即同步」可再取得最新清單。';
   return '已讀取 '+result.items.length+' 部影片。'+(result.skipped?'略過 '+result.skipped+' 個無法使用的項目。':'')+
     (result.partial?'目前僅能確認部分曲目，可按「立即同步」再讀取。':'');
-}
-
-async function readOfflinePlaylist(id){
-  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('otoha-playlist-v1/'+id));
-  const key=await crypto.subtle.importKey('raw',digest,'AES-GCM',false,['decrypt']);
-  const file=Array.from(new Uint8Array(digest).slice(0,12),n=>n.toString(16).padStart(2,'0')).join('');
-  const response=await fetch('playlist-cache/'+file+'.bin',{signal:AbortSignal.timeout(3500)});
-  if(!response.ok)return null;
-  const bytes=new Uint8Array(await response.arrayBuffer());
-  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},key,bytes.slice(12));
-  return JSON.parse(new TextDecoder().decode(plain));
 }
 
 async function syncYoutubePlaylist(id,silent=false){
