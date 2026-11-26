@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
+
+function client(files) {
+  const c = vm.createContext({Intl, URL, URLSearchParams, TextEncoder, AbortController, setTimeout, clearTimeout, setInterval, clearInterval});
+  vm.runInContext('globalThis.window = globalThis', c);
+  for (const file of files) vm.runInContext(readFileSync(new URL('../public/' + file, import.meta.url), 'utf8'), c);
+  return c;
+}
+test('reading lookup retains aligned timestamps, rejects inconsistent text, expands repeated timestamps', () => {
+  const c = client(['services.js', 'timing.js', 'alignment.js']);
+  c.analyze = jp => ({jp});
+  const record = {plainLyrics:'はる\nなつ\nはる', syncedLyrics:'[00:01][00:08]はる\n[00:04]なつ'};
+  assert.deepEqual(Array.from(c.readingSheet(record).lines, l => l.t), [1,4,8]);
+  assert.ok(c.readingSheet({...record, plainLyrics:'違う言葉'}).lines.every(l => l.t === null));
+});
+test('caption-only fallback binds Japanese cues to observed video duration', () => {
+  const c = client(['timing.js','alignment.js','auto-sync.js']);
+  c.analyze = jp => ({jp});
+  const data = {video:{id:'aaaaaaaaaaa',embed:true,seconds:12},
+    cues:['はる','なつ','あき'].map((text,i)=>({text,start:i*3,end:i*3+2}))};
+  assert.equal(c.lookupSheet(data,null).captionsOnly,true);
+  assert.equal(c.lookupSheet({...data,video:{...data.video,seconds:4}},null),null);
+  assert.equal(c.lookupSheet(data,{lines:[{jp:'ふゆ'}]}),null);
+});
+test('local-only translation makes no remote translation request', async () => {
+  const c = client(['auto-translation.js']);
+  let requests = 0;
+  c.fetch = () => {requests++; throw Error('unexpected request')};
+  const result = await c.otohaTranslateRows([{jp:'ことば'}],{localOnly:true});
+  assert.equal(result.rows[0].kind,'device');
+  assert.equal(requests,0);
+});

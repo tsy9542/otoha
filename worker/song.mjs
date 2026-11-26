@@ -188,7 +188,7 @@ export async function songLookup(request) {
     }
     const {caption,...video}=info;
     const [cues,record]=await Promise.all([mode==='video'?captions(info).catch(()=>[]):[],
-      info.studio&&artists.length?recordingRecord(info,titles.length?titles:[info.title],artists):uploadRecord(info,titles,artists).catch(()=>null)]);
+      (info.studio&&artists.length?recordingRecord(info,titles.length?titles:[info.title],artists):uploadRecord(info,titles,artists)).catch(()=>null)]);
     if(record&&!info.studio){video.uploadRecord=true;video.seconds||=record.duration}
     if(!record&&!cues.length&&info.embed){
       const known=await indexed(id,mode,titles,artists).catch(()=>null);

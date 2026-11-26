@@ -110,8 +110,7 @@ class SingPage{
   }
   msg(t){if(!this.closed)this.el('#mediaMsg').textContent=t;}
   async open(){
-    const lyrics=this.file?null:getLyrics(this.s).catch(()=>null);
-    this.refTask=this.reference(lyrics);
+    this.refTask=this.reference();
     this.audioBackup=verifiedAudio(this.s);
     if(!this.file&&!overrides.has(this.s.id)){
       const excluded=new Set([this.id,this.audioBackup].filter(Boolean));
@@ -388,7 +387,7 @@ class SingPage{
     dialog('連結這首歌的 MV',`<form id="mvForm"><label for="mv" class="input-label">YouTube 影片網址</label><input class="field" id="mv" required maxlength="350" placeholder="https://youtu.be/…"><p class="hint" id="mvError"></p><button class="primary space">使用這支 MV</button></form>`);
     $('#mvForm').onsubmit=e=>{e.preventDefault();const id=vidOf($('#mv').value.trim());if(!id){$('#mvError').textContent='請貼上單支 YouTube 影片網址。';return;}dlg.close();this.setVideo(id)};
   }
-  async reference(search){
+  async reference(){
     const s=this.s,own=imported[s.id]?.text;
     if(own&&!preferOnline.has(s.id))return {...parseLyricSheet(own),own:true};
     if(onlineLines[s.id])return onlineLines[s.id];
@@ -398,11 +397,11 @@ class SingPage{
         const data=await syncJSON('https://lrclib.net/api/get/'+pinned.record,4000);
         if(data.id===pinned.record&&data.trackName===pinned.title&&data.artistName===pinned.artist){
           const text=data.plainLyrics||data.syncedLyrics;
-          if(text){const sheet=parseLyricSheet(text);sheet.url='https://lrclib.net/api/get/'+pinned.record;onlineLines[s.id]=sheet;return sheet}
+          if(text){const sheet=readingSheet(data);sheet.url='https://lrclib.net/api/get/'+pinned.record;onlineLines[s.id]=sheet;return sheet}
         }
       }catch{}
     }
-    try{const sheet=await (search||getLyrics(s));if(sheet)onlineLines[s.id]=sheet;return sheet}catch{return null}
+    try{const sheet=await getLyrics(s);if(sheet)onlineLines[s.id]=sheet;return sheet}catch{return null}
   }
   scheduleSheetRetry(){
     if(this.sheetRetryCount>=2)return;
@@ -457,7 +456,7 @@ class SingPage{
     const sheet=aligned||ref||{lines:[],end:null};
     this.sheet=sheet;this.lines=sheet.lines;currentLines=this.lines;this.end=sheet.end;this.current=-1;this.loop=-1;
     this.timed=!!(this.ready&&aligned?.verified&&validTimeline(this.lines,this.end));this.offset=0;
-    if(this.timed&&!ref?.own){
+    if(this.timed&&!ref?.own&&!sheet.captionsOnly){
       const cache=read('verified-cues',{}),now=Date.now();
       const kept=Object.entries(cache).filter(([id,x])=>id!==this.id&&x.expires>now).slice(-23);
       kept.push([this.id,{seconds,expires:now+7*86400000,rows:sheet.lines.map(({jp,t})=>({jp,t})),end:sheet.end,gaps:sheet.gaps||[],url:sheet.url}]);
@@ -465,7 +464,7 @@ class SingPage{
     }
     this.el('#lyricFrom').innerHTML=sheet.own?'我的歌詞':sheet.url?external(sheet.url,'歌詞來源'):'';
     this.el('#paste').hidden=Boolean(this.lines.length);this.el('#originalLyrics').innerHTML=this.s.lyricUrl?external(this.s.lyricUrl,'完整歌詞 · 原站'):!this.lines.length?external(lyricSearchLink(this.s),'在歌網搜尋完整歌詞'):'';
-    this.el('#syncBadge').textContent=this.lines.length?(this.timed?'同步歌詞':'歌詞對照'):'';
+    this.el('#syncBadge').textContent=this.lines.length?(this.timed?(sheet.captionsOnly?'影片日文字幕':'同步歌詞'):'歌詞對照'):'';
     this.el('#singHint').textContent=this.timed?'':this.lines.length?(this.ready?'播放時可對照下方歌詞。':'可在下方閱讀歌詞。'):'暫時沒有可顯示的歌詞。';
     if(this.ready&&!this.timed&&!this.retrying&&!this.root.classList.contains('is-opening'))this.scheduleSheetRetry();
     if(this.ready&&!this.timed&&this.audioBackup&&this.id!==this.audioBackup&&this.videos.includes(this.audioBackup)){

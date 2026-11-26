@@ -417,6 +417,7 @@
                 }
               } catch {}
             }
+            if (!result && active() && config.localOnly) result = {text: '', kind: 'device'};
             if (!result && active()) {
               try {
                 if (offline()) throw failure('offline');

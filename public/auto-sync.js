@@ -25,7 +25,20 @@
       const sheet=verifiedRecord(record,reference?.own?reference:null,video.seconds);
       if(sheet)return sheet;
     }
-    if(!reference?.lines?.length||!cues?.length)return null;
+    if (!cues?.length) return null;
+    if (!reference?.lines?.length) {
+      // These cues are the upload's human-authored Japanese caption track.
+      // They can be studied on their own, but may also include spoken dialogue.
+      try {
+        const rows = cues.filter(cue => normalize(cue.text));
+        if (rows.length < 3) return null;
+        const sheet = alignCaptions(rows.map(cue => analyze(cue.text)), rows);
+        if (acceptable(sheet, null, video.seconds)) {
+          return {...sheet, verified: true, captionsOnly: true, url: 'https://www.youtube.com/watch?v=' + video.id};
+        }
+      } catch { /* Incomplete or overlapping cues cannot drive the player. */ }
+      return null;
+    }
     try{
       let sheet;
       try{sheet=alignCaptions(reference.lines,cues)}
@@ -131,7 +144,7 @@
       }catch{}
     }
     // Studio recording times apply only to an identified audio upload.
-    const audio=song?.audioVideo===id||window.OTOHA_MEDIA_CATALOG?.[song?.video]?.audioVideo===id;
+    const audio=song?.audioVideo===id||window.OTOHA_AUDIO_BY_SONG?.[song?.id]===id||window.OTOHA_MEDIA_CATALOG?.[song?.video]?.audioVideo===id;
     if(audio&&!reference?.own&&reference?.url?.startsWith('https://lrclib.net/api/get/')){
       try{
         const record=await syncJSON(reference.url,4000);

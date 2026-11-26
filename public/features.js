@@ -11,7 +11,7 @@ function companionOptions(){
   const standalone=external(new URL(location.hash,location.origin).href,'在新分頁啟用裝置翻譯');
   const translation=context==='embedded'?standalone:context==='supported'?
     `<button type="button" class="text-btn" data-device-translation ${deviceTranslationReady?'disabled':''}>${deviceTranslationReady?'已啟用裝置翻譯':'啟用裝置翻譯'}</button><span class="small" data-device-status role="status"></span>`:'';
-  return `<label class="ctrl-label"><input type="checkbox" data-pref="meaning" ${options.meaning?'checked':''}>中文翻譯</label><label class="ctrl-label"><input type="checkbox" data-pref="romaji" ${options.romaji?'checked':''}>羅馬拼音</label>${translation}`;
+  return `<label class="ctrl-label"><input type="checkbox" data-pref="meaning" ${options.meaning?'checked':''}>中文翻譯</label><label class="ctrl-label"><input type="checkbox" data-pref="romaji" ${options.romaji?'checked':''}>羅馬拼音</label><label class="ctrl-label"><input type="checkbox" data-pref="localTranslation" ${options.localTranslation?'checked':''}>僅用本機翻譯</label>${translation}<button type="button" class="text-btn" data-import-translation>匯入對照譯文</button>`;
 }
 function editorialMeaning(s,l){return imported[s.id]?.notes?.[l.jp]||l.zh||'';}
 function lineExtras(s,l,i){
@@ -35,7 +35,7 @@ function noteDetails(s,lines,i) {
 function drawLines(s,lines,mode){
   return lines.map((l,i)=>{
     const marked=markLine(l,w=>currentWords.push(w)-1);
-    if(mode==='sing')return `<article class="sing-line" data-i="${i}"><button class="sing-time" data-jump="${i}" aria-label="選取第 ${i+1} 句">${Number.isFinite(l.t)?cueClock(l.t):i+1}</button><div><div class="sing-jp" lang="ja">${marked}</div>${lineExtras(s,l,i)}${noteDetails(s,lines,i)}</div></article>`;
+    if(mode==='sing')return `<article class="sing-line" data-i="${i}"><button class="sing-time" data-jump="${i}" aria-label="選取第 ${i+1} 句">${Number.isFinite(l.t)?cueClock(l.t):i+1}</button><div><div class="sing-jp" lang="ja">${marked}</div>${lineExtras(s,l,i)}${noteDetails(s,lines,i)}<button class="text-btn" data-noteline="${i}">編輯這句的中文譯文</button></div></article>`;
     return `<article class="line"><div class="line-top"><div class="lyric" lang="ja">${marked}</div><button class="iconbtn" data-sayline="${i}" aria-label="朗讀第 ${i+1} 句">${ic('volume',16)}</button></div>${lineExtras(s,l,i)}${noteDetails(s,lines,i)}${!s.lines?`<button class="text-btn" data-noteline="${i}">寫下自己的句意</button>`:''}</article>`;
   }).join('');
 }
@@ -55,8 +55,9 @@ function resumeAnnotations(s,lines) {
     });
   }
   if(!options.meaning||!window.otohaTranslateRows)return;
-  const messages={error:'翻譯暫時無法取得',empty:'這句暫無翻譯',quota:'翻譯服務今日額度已用完',offline:'目前離線，暫無譯文'};
+  const messages={device:'請啟用裝置翻譯，或填寫自己的中文句意',error:'翻譯暫時無法取得',empty:'這句暫無翻譯',quota:'翻譯服務今日額度已用完',offline:'目前離線，暫無譯文'};
   window.otohaTranslateRows(lines,{
+    localOnly: Boolean(options.localTranslation),
     getKnown:l=>editorialMeaning(s,l)||translations[l.jp]||'',isActive:()=>active()&&options.meaning,
     onLine:(i,text,kind)=>{
       if(!active())return;
@@ -68,9 +69,50 @@ function resumeAnnotations(s,lines) {
     },onStatus:()=>{}
   }).catch(()=>{if(active())zhNodes.forEach(n=>{if(n.textContent==='翻譯載入中…')n.innerHTML='翻譯暫時無法取得 <button class="text-btn" data-retry-trans>重試翻譯</button>'})});
 }
+function openTranslationImport(song, lines) {
+  if (!lines.length) return;
+  const original = lines.map(line => line.jp);
+  const template = lines.map(line => line.jp + '\t' + editorialMeaning(song, line)).join('\n');
+  dialog('匯入本機繁中譯文', `<form id="translationImport">
+    <label class="input-label" for="parallelLyrics">每行保留日文原句，以 Tab 分隔繁中譯文</label>
+    <p>可從試算表貼上日文、中文兩欄。請使用自譯或獲授權的譯文，留白會保留原有句意。</p>
+    <textarea id="parallelLyrics" rows="10" maxlength="250000">${esc(template)}</textarea>
+    <p role="status" class="hint" data-import-status></p><button class="primary">儲存在此裝置</button></form>`);
+  const form = document.getElementById('translationImport');
+  form.onsubmit = event => {
+    event.preventDefault();
+    const status = form.querySelector('[data-import-status]');
+    const rows = form.querySelector('textarea').value.replace(/\r/g, '').replace(/\n+$/, '').split('\n');
+    if (activeSong?.id !== song.id || rows.length !== original.length ||
+        currentLines.length !== original.length || currentLines.some((line, i) => line.jp !== original[i])) {
+      status.textContent = '曲目、版本或行數已改變，請重新開啟並核對。'; return;
+    }
+    const additions = new Map();
+    for (const [index, row] of rows.entries()) {
+      const [jp, zh = '', ...extra] = row.split('\t');
+      const text = zh.trim();
+      if (jp !== original[index] || extra.length || text.length > 650 ||
+          (text && additions.has(jp) && additions.get(jp) !== text)) {
+        status.textContent = '請核對第 ' + (index + 1) + ' 行的原句與譯文；相同原句請使用同一譯文。'; return;
+      }
+      if (text) additions.set(jp, text);
+    }
+    const entry = imported[song.id] || {};
+    const notes = {...entry.notes, ...Object.fromEntries(additions)};
+    const next = {...imported, [song.id]: {...entry, notes}};
+    if (!write('imports', next)) { status.textContent = '裝置儲存空間不足。'; return; }
+    imported = next;
+    dlg.close();
+    resumeAnnotations(song, currentLines);
+    singSession?.updateNow();
+  };
+}
+document.addEventListener('click', event => {
+  if (activeSong && event.target.closest('[data-import-translation]')) openTranslationImport(activeSong, currentLines);
+});
 document.addEventListener('change',e=>{
   const pref=e.target.dataset.pref;
-  if(!['meaning','romaji'].includes(pref)||!activeSong)return;
+  if(!['meaning','romaji','localTranslation'].includes(pref)||!activeSong)return;
   options[pref]=e.target.checked;write('options',options);
   resumeAnnotations(activeSong,currentLines);singSession?.updateNow();
 });

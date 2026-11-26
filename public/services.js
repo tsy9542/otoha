@@ -122,42 +122,61 @@ function getLyrics(song){
 function lyricSearchLink(song){
   return 'https://www.uta-net.com/search/?'+new URLSearchParams({Aselect:'2',Keyword:song.title});
 }
+// A recording clock is only a candidate until the player's version is verified.
+function readingSheet(record) {
+  const plain = String(record.plainLyrics || '').trim();
+  const sheet = parseLyricSheet(record.syncedLyrics || plain);
+  if (plain && (!validTimeline(sheet.lines, sheet.end) ||
+      lyricFingerprint(plain) !== lyricFingerprint(sheet.lines.map(line => line.jp).join('')))) {
+    return parseLyricSheet(plain);
+  }
+  return sheet;
+}
 async function findLyrics(s){const name=s.title,artist=s.artist;if(!artist||!name||name==='YouTube 影片')throw Error('請先填寫歌名與歌手，或直接貼上歌詞。');const base='https://lrclib.net/api/';const matches=d=>d&&!d.instrumental&&(d.plainLyrics||d.syncedLyrics)&&/[ぁ-ヾ]/.test(d.plainLyrics||d.syncedLyrics);
-if(s.readingRecord){
-  const r=s.readingRecord;
-  try{
-    const url=base+'get/'+r.record, d=await fetchJSON(url,4500);
-    if(d.id===r.record&&d.trackName===r.trackName&&d.artistName===r.artistName&&matches(d)){
-      const sheet=parseLyricSheet(d.plainLyrics||d.syncedLyrics);
-      if(sheet.lines.length)return {...sheet,url};
+const profile = artistOf(artist);
+const readingId = s.readingRecord?.record || window.OTOHA_READING_IDS?.[profile?.name || artist]?.[name];
+if (readingId) {
+  try {
+    const url = base + 'get/' + readingId;
+    const record = await syncJSON(url, 6500);
+    const titles = [name, s.readingRecord?.trackName, ...(s.titleAliases || [])];
+    const artists = [artist, profile?.latin, s.readingRecord?.artistName, ...(profile?.aliases || []), ...(s.artistAliases || [])];
+    if (record.id === readingId && titles.some(t => norm(t) === norm(record.trackName)) &&
+        artists.some(a => norm(a) === norm(record.artistName)) && matches(record)) {
+      const sheet = readingSheet(record);
+      if (sheet.lines.length) return {...sheet, url};
     }
-  }catch{}
+  } catch { /* A stale index entry falls through to the live catalog. */ }
 }
 const path=(p,v)=>base+p+'?'+new URLSearchParams(v);
-const profile=artistOf(artist);
 const lookupNames=[...new Set([name,...(s.titleAliases||[])].filter(Boolean))].slice(0,4);
 const lookupArtists=[...new Set([artist,profile?.latin,...(s.artistAliases||[])].filter(Boolean))].slice(0,3);
-const urls=lookupNames.flatMap(track_name=>lookupArtists.map(artist_name=>path('search',{track_name,artist_name})));
 const uta=/^https:\/\/www\.uta-net\.com\/song\/(\d+)\/$/.exec(s.lyricUrl||'')?.[1]||'';
-const query=musicSourceURL(s,'lyrics',{uta});
-const [server,foundSets]=await Promise.all([
-  fetchJSON('/api/music-sources?'+query,6500).catch(()=>null),
-  Date.now()<lyricRetryAt?[]:Promise.allSettled(urls.map(url=>syncJSON(url,4500)))
-]);
+const query = musicSourceURL(s, 'lyrics', {uta});
+const server = await fetchJSON('/api/music-sources?' + query, 9000).catch(() => null);
+const foundSets = [];
+// The Worker already queried LRCLIB. Only try alternate searches when it missed.
+if (!server?.records?.some(record => record.syncedLyrics)) {
+  for (const title of lookupNames) {
+    if (Date.now() < lyricRetryAt) break;
+    try {
+      const hits = await syncJSON(path('search', {track_name: title}), 6500);
+      foundSets.push(hits);
+      const possibleArtists = shortVersions([...lookupArtists, profile?.name, ...(profile?.aliases || [])]);
+      if (Array.isArray(hits) && hits.some(r => matches(r) && norm(r.trackName) === norm(title) &&
+          possibleArtists.includes(norm(r.artistName)) && r.syncedLyrics)) break;
+    } catch { /* Continue with the next storefront name where available. */ }
+  }
+}
 if(!s.lyricUrl&&server?.urls?.length===1)s.lyricUrl=server.urls[0];
-const result=[...(server?.records||[]),...foundSets.flatMap(x=>x.status==='fulfilled'&&Array.isArray(x.value)?x.value:[])];
+const result=[...(server?.records||[]),...foundSets.flatMap(rows=>Array.isArray(rows)?rows:[])];
 const names=shortVersions(lookupNames),artists=shortVersions([...lookupArtists,profile?.name,...(profile?.aliases||[])]);
 const album=norm(s.album),duration=Number(s.duration)||0;
 const candidates=result.filter(d=>matches(d)&&names.includes(norm(d.trackName))&&artists.includes(norm(d.artistName)));
 const score=d=>(album&&norm(d.albumName)===album?16:0)+(duration&&Math.abs(d.duration-duration)<3?10:0)+(d.plainLyrics?8:0)+(d.syncedLyrics?6:0)+Math.min(6,(d.plainLyrics||d.syncedLyrics).split('\n').length/15);
 for(const found of candidates.sort((a,b)=>score(b)-score(a))){
-  const plain=String(found.plainLyrics||'').trim(),timed=String(found.syncedLyrics||'').trim();
-  let sheet=parseLyricSheet(timed||plain);
-  if(!sheet.lines.length)continue;
-  if(timed&&plain){
-    const reference=plain.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
-    if(lyricFingerprint(reference.join(''))!==lyricFingerprint(sheet.lines.map(l=>l.jp).join('')))sheet=parseLyricSheet(plain);
-  }
+  const sheet = readingSheet(found);
+  if (!sheet.lines.length) continue;
   return {...sheet,url:base+'get/'+found.id};
 }
 throw Error('未找到相符日文歌詞。可貼上歌詞或帶有時間標記的 LRC。');
