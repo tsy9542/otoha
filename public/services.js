@@ -81,7 +81,7 @@ function apple(path,params){
   return req;
 }
 function mapApple(t){const equal=[...catalog,...videoTracks].find(s=>s.type==='track'&&([s.artist,...(s.artistAliases||[])].some(a=>norm(a)===norm(t.artistName))||(artistOf(s.artist)&&artistOf(s.artist)===artistOf(t.artistName)))&&[s.title,...(s.titleAliases||s.aliases||[])].some(k=>norm(k)===norm(t.trackName)));if(equal){if(!equal.album)equal.album=t.collectionName||'';if(!equal.artwork)equal.artwork=t.artworkUrl100||'';return equal;}const id='apple-'+t.trackId;return onlineSongs[id]={id,title:t.trackName,artwork:t.artworkUrl100||'',artist:t.artistName,artistId:t.artistId,album:t.collectionName||'',duration:Math.round((t.trackTimeMillis||0)/1000),official:t.trackViewUrl,type:'track'}}
-async function searchApple(q){const profile=artistOf(q);q=profile?.name||q;
+async function searchAppleOnline(q){const profile=artistOf(q);q=profile?.name||q;
 const artistTracks=profile?findAppleArtists(q).then(async rows=>{
   const exact=rows.filter(r=>artistOf(r.artistName)?.id===profile.id);
   if(exact.length!==1)return [];
@@ -194,4 +194,21 @@ async function translateLine(sentence){
   const row=result.rows[0];
   if(!row?.text)throw Error(row?.kind==='quota'?'線上翻譯額度已用完。若瀏覽器支援，可啟用裝置翻譯。':'翻譯暫時無法取得，可重試或填入自己的譯文。');
   return row.text;
+}
+
+async function searchApple(q) {
+  let failure;
+  try {
+    const hits = await searchAppleOnline(q);
+    if (hits.length) return hits;
+  } catch (error) { failure = error; }
+  const backup = await fetchJSON('/search-backup.json', 4000);
+  const hits = backup.filter(song => fields(song).some(field => norm(field).includes(norm(q))));
+  const unique = new Map();
+  for (const song of hits) {
+    onlineSongs[song.id] = song;
+    unique.set(norm(song.artist) + '|' + norm(song.title), song);
+  }
+  if (!unique.size && failure) throw failure;
+  return [...unique.values()];
 }

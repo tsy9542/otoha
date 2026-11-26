@@ -445,3 +445,27 @@ Object.assign(window.OTOHA_CUE_PROFILES,{
   "NwOvu-j_WjY":{"seconds":249,"times":[4.98,24.82,29.92,34.65,39.86,44.78,50.1,55.09,59.03,64.92,69.98,72.09,75.4,79.1,81.86,84.83,86.56,89.02,91.55,93.66,96.38,98.57,103.67,106.48,108.96,111.23,113.91,116.26,119.54,122.08,125.05,130.6,139.03,142.68,144.63,148.49,153.85,157.84,163.18,165.87,168.56,170.86,173.06,175.75,177.67,183.82,185.69,188.13,191.05,194.95,196.28,197.93,203.62,206.25,208.31,210.98],"fingerprints":["1ar2jsa","wo5rvj","1bjrnsn","wotyrd","ilw9po","7ay90f","ecimfx","1ukvrox","zpt1aw","slw3ej","1eqysdx","1p2u0bj","1m7jtl7","kyzg40","4ry7lb","hpgp1t","yt7roh","hpgp1t","1ckubgh","g9zntx","lzodiw","2wxa6d","um2o8v","13zq43v","um2o8v","13zq43v","tmv9be","zq5kop","14l1yyt","15jeatj","bkmsw1","1r5d9b9","1xeqqhx","lbsph5","slw3ej","t79v0e","1m7jtl7","c9or4e","hpgp1t","yt7roh","hpgp1t","1h92xqr","1v0drlr","ufnme5","17fcsaq","hpgp1t","yt7roh","14l5rk5","1h92xqr","1v0drlr","ufnme5","32x1vp","um2o8v","13zq43v","um2o8v","dkhhw1"],"end":225.08,"gaps":[]},
   "rSYoIuyks8g":{"seconds":335,"times":[0.85,9.02,18.71,24.52,31.09,37.37,47.75,51.04,54.81,59.35,62.7,66.68,71.06,75.28,79.34,83.68,88.92,95.05,102.26,106.61,109.95,116.85,123.23,132.99,138.54,146.29,150.32,154.54,162.18,165.05,169.33,173.83,176.88,181.05,185.25,189.87,198.42,202.91,207.71,214.34,220.86,225.42,230.92,235.03,239.91,244.57,251.32,260.03,268.93],"fingerprints":["bgzg3x","bgzg3x","ik63kt","qbcbtl","7b9111","1nq042p","1621nhx","y8hbia","1ei90ha","1ub28s6","16ljev9","4xv8qo","6m317h","mbktf6","17vthlc","r2v4ua","1oopb6l","1q7fvw9","6kc7mr","kikh2j","1djutsu","rfl6pr","bgzg3x","19oaeic","intopb","221f7j","1jktscb","8zy9p1","1jstc2b","tt7ex7","82pgz0","1qnofzz","wymzip","1sfewxw","19h0zue","gu585d","17vthlc","r2v4ua","1oopb6l","1q7fvw9","6kc7mr","kikh2j","1djutsu","kikh2j","dev5nv","rfl6pr","bgzg3x","bgzg3x","gfix8x"],"end":276.18,"gaps":[]}
 });
+
+Object.assign(window.MV_LYRIC_PAIRS, {
+  "L_vrDEBzd_M": {
+    "record": 38999003,
+    "title": "akanesasu",
+    "artist": "ZUTOMAYO",
+    "seconds": 209.0,
+    "channelId": "UCrpcd5WtOrdCsx5cufc4JRQ"
+  },
+  "LVCwdZoUFQ8": {
+    "record": 33334423,
+    "title": "飛ぶ時",
+    "artist": "Vaundy",
+    "seconds": 253.0,
+    "channelId": "UC8_Ag6BVp43Vmrx6eillK9g"
+  },
+  "WMMlqpcWBr8": {
+    "record": 29743403,
+    "title": "呼び声",
+    "artist": "Vaundy",
+    "seconds": 234.0,
+    "channelId": "UC8_Ag6BVp43Vmrx6eillK9g"
+  }
+});
