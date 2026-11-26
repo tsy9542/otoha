@@ -96,9 +96,13 @@ export async function recordingRecord(info,titles,artists) {
       if(t<=prior||t>=info.seconds){prior=Infinity;break}
       prior=t;cues.push(t);text.push(m[4]);
     }
-    if(Number.isFinite(prior)&&cues.length>=3&&normalize(text.join(''))===normalize(r.plainLyrics))valid.push({r,signature:JSON.stringify([cues,text.map(normalize)])});
+    if(Number.isFinite(prior)&&cues.length>=3&&normalize(text.join(''))===normalize(r.plainLyrics))valid.push({r,cues,text:text.map(normalize)});
   }
-  if(!valid.length||valid.some(v=>v.signature!==valid[0].signature))return null;
+  if (!valid.length) return null;
+  valid.sort((a,b) => Math.abs(a.r.duration-info.seconds)-Math.abs(b.r.duration-info.seconds));
+  const first = valid[0];
+  if (valid.some(v => v.cues.length !== first.cues.length ||
+      v.cues.some((t,i) => v.text[i] !== first.text[i] || Math.abs(t-first.cues[i]) > 0.35))) return null;
   return valid[0].r;
 }
 async function uploadRecord(info,titles,artists) {
