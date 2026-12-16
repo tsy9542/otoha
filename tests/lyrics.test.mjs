@@ -53,3 +53,29 @@ test('wrong-language timed hits and pinned plain text allow the alternate Japane
   assert.equal(hits.length,3);
   assert.equal(sheet.lines[1].t,4);
 });
+
+import { chooseRecord } from '../worker/song.mjs';
+test('recording consensus: localized album name and conflicting transcriptions', () => {
+  const info = {album:'Theater', seconds:185};
+  const cand = (id, albumName, duration, offset) => ({
+    r:{id, albumName, duration},
+    cues:[10+offset, 20+offset, 30+offset],
+    text:['a','b','c'],
+  });
+  // Single candidate whose album name is the Japanese original: accepted.
+  assert.equal(chooseRecord([cand(1,'劇場',184,0)], info).id, 1);
+  // Majority cluster wins over a conflicting transcription.
+  assert.equal(chooseRecord([
+    cand(2,'劇場',184,1), cand(3,'エウレカ',184,0), cand(4,'劇場',185,0.1),
+  ], info).id, 4);
+  // Equal clusters: the one containing an album-name match wins.
+  assert.equal(chooseRecord([
+    cand(5,'Other',184,0), cand(6,'Other',184,0.1),
+    cand(7,'Theater',184,1), cand(8,'Other',184,1.1),
+  ], info).id, 7);
+  // Equal clusters with no album evidence either way: still rejected.
+  assert.equal(chooseRecord([
+    cand(9,'Other',184,0), cand(10,'Other',184,0.1),
+    cand(11,'Other',184,1), cand(12,'Other',184,1.1),
+  ], info), null);
+});

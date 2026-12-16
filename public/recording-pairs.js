@@ -996,3 +996,257 @@ Object.assign(window.MV_LYRIC_PAIRS, {
     "channelId": "UCI6B8NkZKqlFWoiC_xE-hzA"
   }
 });
+
+// 2026-12-16: 25 pairs from the offline index pipeline
+// (scripts/build-index.mjs), each passed recordingRecord strict validation.
+Object.assign(window.OTOHA_AUDIO_BY_SONG, {
+  "tuki-inferno-love-letter": "ZRYSOwz5r5A",
+  "featured-mrs-green-apple": "wNjvuRZtQeI",
+  "featured-ado": "GtPLYvYeZ_4",
+  "featured-bump-of-chicken": "M_Uz5SKGxs4",
+  "mv-d48uxNdIPHM": "sqTeApfq5Lg",
+  "mv-d2IQpD8Wzo0": "C99g5zkB-E4",
+  "mv-gNg2Qw5R-Q4": "WiYkBISlv0w",
+  "mv-LFoyXEFaz2Q": "215H46OjbWs",
+  "mv-ZFxbl9Fm3c0": "cT-BBr4d314",
+  "work-371559": "gBz1gvr7xEw",
+  "work-347810": "SVNpP4ZJIbc",
+  "mv-FXazPEsG5Oc": "wl-tQTQYpX4",
+  "mv-LmZD-TU96q4": "Cb0JZhdmjtg",
+  "mv-PLCO7eIJHh8": "v1LXbb2S0TI",
+  "mv-AGfC3lCFPRM": "bFXVxUhzMmM",
+  "mv-O4fFTWQzXVE": "vZuJfe-KhUA",
+  "mv-keOnleW2eak": "YFzG-JABlnw",
+  "mv--R8UiY_44Y0": "lzMTEz6tG5k",
+  "mv-bqigIHMComE": "hcb_QNndmsc",
+  "mv-pHdJmDFYqTU": "a5fbTMxfe9M",
+  "mv-OodEsjZ88TQ": "QLAif0S_ud8",
+  "mv-rZxR9bpsYLU": "8rUMEUXBikE",
+  "mv-y4FYCJRjHBg": "wS8UMHQILWg",
+  "mv-zz2a9Q2Wru0": "wQiz17AKhjM",
+  "mv-M6gcoDN9jBc": "2ywwkGZnqoY"
+});
+Object.assign(window.MV_LYRIC_PAIRS, {
+  "ZRYSOwz5r5A": {
+    "record": 16647557,
+    "title": "地獄恋文",
+    "artist": "tuki.",
+    "seconds": 171,
+    "channelId": "UCtrbtNbdI4jwRQPG35Mtn2A"
+  },
+  "wNjvuRZtQeI": {
+    "record": 10121078,
+    "title": "インフェルノ - Inferno",
+    "artist": "Mrs. GREEN APPLE",
+    "seconds": 213,
+    "channelId": "UCFB0qxwNwayGQ4Ksj8QpCXg"
+  },
+  "GtPLYvYeZ_4": {
+    "record": 946410,
+    "title": "うっせぇわ",
+    "artist": "Ado",
+    "seconds": 207,
+    "channelId": "UC5DHwv9N4OQ9AWtKr8YSefw"
+  },
+  "M_Uz5SKGxs4": {
+    "record": 10245863,
+    "title": "天体観測 - Tentaikansoku",
+    "artist": "BUMP OF CHICKEN",
+    "seconds": 264,
+    "channelId": "UC9Mz1pKJIKbwoQk_YZEjDew"
+  },
+  "sqTeApfq5Lg": {
+    "record": 36236347,
+    "title": "糸電話",
+    "artist": "なとり",
+    "seconds": 225,
+    "channelId": "UC5hhaaGgz7LKt_abggs0qWQ"
+  },
+  "C99g5zkB-E4": {
+    "record": 16190229,
+    "title": "エウレカ",
+    "artist": "なとり",
+    "seconds": 185,
+    "channelId": "UC5hhaaGgz7LKt_abggs0qWQ"
+  },
+  "WiYkBISlv0w": {
+    "record": 34703593,
+    "title": "Serenade",
+    "artist": "なとり / natori",
+    "seconds": 220,
+    "channelId": "UC5hhaaGgz7LKt_abggs0qWQ"
+  },
+  "215H46OjbWs": {
+    "record": 22747174,
+    "title": "絶対零度",
+    "artist": "なとり",
+    "seconds": 200,
+    "channelId": "UC5hhaaGgz7LKt_abggs0qWQ"
+  },
+  "cT-BBr4d314": {
+    "record": 5903999,
+    "title": "ターミナル",
+    "artist": "なとり",
+    "seconds": 267,
+    "channelId": "UC5hhaaGgz7LKt_abggs0qWQ"
+  },
+  "gBz1gvr7xEw": {
+    "record": 23388650,
+    "title": "メーベル",
+    "artist": "なとり",
+    "seconds": 189,
+    "channelId": "UC5hhaaGgz7LKt_abggs0qWQ"
+  },
+  "SVNpP4ZJIbc": {
+    "record": 5904063,
+    "title": "夜の歯車",
+    "artist": "なとり",
+    "seconds": 354,
+    "channelId": "UC5hhaaGgz7LKt_abggs0qWQ"
+  },
+  "wl-tQTQYpX4": {
+    "record": 40788009,
+    "title": "F.A.C.E.",
+    "artist": "Tatsuya Kitani",
+    "seconds": 150,
+    "channelId": "UChMOQ1DOaMPHX_KtFhRQszw"
+  },
+  "Cb0JZhdmjtg": {
+    "record": 30875208,
+    "title": "IRIS OUT",
+    "artist": "米津玄师",
+    "seconds": 152,
+    "channelId": "UCC_OGcKdYY-aWFvVMFVGbzw"
+  },
+  "v1LXbb2S0TI": {
+    "record": 13764444,
+    "title": "あてもなく - atemonaku",
+    "artist": "Aimer",
+    "seconds": 235,
+    "channelId": "UC_gksw7NEueO_u3lPL372hA"
+  },
+  "bFXVxUhzMmM": {
+    "record": 30343224,
+    "title": "Feel Like",
+    "artist": "Eve",
+    "seconds": 180,
+    "channelId": "UCXW81UHV3UeWUjVMr11ov2A"
+  },
+  "vZuJfe-KhUA": {
+    "record": 33774884,
+    "title": "スターダスト",
+    "artist": "Official髭男dism",
+    "seconds": 289,
+    "channelId": "UC84Rm0a3gimYXPtqp5O_JRw"
+  },
+  "YFzG-JABlnw": {
+    "record": 34076461,
+    "title": "らしさ",
+    "artist": "Official髭男dism",
+    "seconds": 303,
+    "channelId": "UC84Rm0a3gimYXPtqp5O_JRw"
+  },
+  "lzMTEz6tG5k": {
+    "record": 31976797,
+    "title": "第一夜",
+    "artist": "ヨルシカ",
+    "seconds": 261,
+    "channelId": "UCabLXblrQG4cO8F9qdd4Xsw"
+  },
+  "hcb_QNndmsc": {
+    "record": 10107726,
+    "title": "斜陽 - Setting Sun",
+    "artist": "Yorushika",
+    "seconds": 201,
+    "channelId": "UCabLXblrQG4cO8F9qdd4Xsw"
+  },
+  "a5fbTMxfe9M": {
+    "record": 9568766,
+    "title": "都落ち - Miyakoochi",
+    "artist": "Yorushika",
+    "seconds": 251,
+    "channelId": "UCabLXblrQG4cO8F9qdd4Xsw"
+  },
+  "QLAif0S_ud8": {
+    "record": 22487216,
+    "title": "Hachikō",
+    "artist": "Fujii Kaze",
+    "seconds": 271,
+    "channelId": "UCxjfYUXFwmjUCGHMeBri5_w"
+  },
+  "8rUMEUXBikE": {
+    "record": 11165199,
+    "title": "燃えよ - MO-EH-YO (Ignite)",
+    "artist": "Fujii Kaze",
+    "seconds": 278,
+    "channelId": "UCxjfYUXFwmjUCGHMeBri5_w"
+  },
+  "wS8UMHQILWg": {
+    "record": 8346844,
+    "title": "もうええわ",
+    "artist": "Fujii Kaze",
+    "seconds": 302,
+    "channelId": "UCxjfYUXFwmjUCGHMeBri5_w"
+  },
+  "wQiz17AKhjM": {
+    "record": 37034859,
+    "title": "AIZO",
+    "artist": "King Gnu",
+    "seconds": 216,
+    "channelId": "UC9tx_HmhNISUR39M29r9a8A"
+  },
+  "2ywwkGZnqoY": {
+    "record": 17844028,
+    "title": "逆夢",
+    "artist": "King Gnu",
+    "seconds": 308,
+    "channelId": "UC9tx_HmhNISUR39M29r9a8A"
+  }
+});
+
+// 2026-12-16: 5 pairs from the offline index pipeline
+// (scripts/build-index.mjs), each passed recordingRecord strict validation.
+Object.assign(window.OTOHA_AUDIO_BY_SONG, {
+  "mv-6ehlre47fsg": "8q1Zth5TGe8",
+  "mv-XMkQggvVFsE": "6e7VipWSoQc",
+  "mv-sBpITQ7oXxM": "kiyL9uN0VVU",
+  "mv-yP7K2lXr6GA": "b-ll2MY1YsY",
+  "mv-qIcIpSyHcyM": "bPGvr6G4ddU"
+});
+Object.assign(window.MV_LYRIC_PAIRS, {
+  "8q1Zth5TGe8": {
+    "record": 32335734,
+    "title": "DRESSING ROOM",
+    "artist": "なとり",
+    "seconds": 174,
+    "channelId": "UC5hhaaGgz7LKt_abggs0qWQ"
+  },
+  "6e7VipWSoQc": {
+    "record": 40861151,
+    "title": "back shot",
+    "artist": "音田雅則",
+    "seconds": 184,
+    "channelId": "UCCmU7XwwWAM0j5TVhcTERLg"
+  },
+  "kiyL9uN0VVU": {
+    "record": 40557151,
+    "title": "Medianoche",
+    "artist": "ZUTOMAYO",
+    "seconds": 229,
+    "channelId": "UCrpcd5WtOrdCsx5cufc4JRQ"
+  },
+  "b-ll2MY1YsY": {
+    "record": 1899424,
+    "title": "damn",
+    "artist": "Fujii Kaze",
+    "seconds": 260,
+    "channelId": "UCxjfYUXFwmjUCGHMeBri5_w"
+  },
+  "bPGvr6G4ddU": {
+    "record": 38943307,
+    "title": "TWILIGHT!!!",
+    "artist": "King Gnu",
+    "seconds": 218,
+    "channelId": "UC9tx_HmhNISUR39M29r9a8A"
+  }
+});
