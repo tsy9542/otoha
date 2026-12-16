@@ -469,3 +469,530 @@ Object.assign(window.MV_LYRIC_PAIRS, {
     "channelId": "UC8_Ag6BVp43Vmrx6eillK9g"
   }
 });
+
+// 2026-12-16: 65 pairs from the offline index pipeline
+// (scripts/build-index.mjs), each passed recordingRecord strict validation.
+Object.assign(window.OTOHA_AUDIO_BY_SONG, {
+  "natori-friday-night": "_HOvT1l-5xw",
+  "otoda-wedding": "BEdA5R4pymQ",
+  "tuki-sakura-kimi-watashi": "UgG0P2sHoU4",
+  "featured-yorushika": "PXkHAlskFAM",
+  "featured-radwimps": "qp0AktOIAag",
+  "mv-Ph5xcTn_I1I": "rz9AHdaZ9UI",
+  "mv-58TbfRY2R8Y": "mg2s-720sZ4",
+  "mv-Cb-i3Ixhjt8": "nFugdpPMxKc",
+  "mv-l7hbIgnyhe0": "8wCTO8yTZZM",
+  "mv-hA_9r-3jkSg": "m5ZAA8gxAU8",
+  "mv-t1gkIY4XvJ0": "9Wl1d_RZ0o4",
+  "mv-nWoDxPNHSlE": "ywTX2FhLIK8",
+  "mv-fvrS1KjmG-g": "fJWHx4ymnhI",
+  "mv-AcgVdNFT73k": "vi9qAV4sloA",
+  "mv-MQhd0ne_uYo": "rxgxUHz7n_g",
+  "mv-ZoS3f9fSXM4": "eEOjJdlCokM",
+  "mv-O3ZYjfMqAsc": "ugkaRDSVxzI",
+  "mv-Kk4AGOaGptQ": "7aQvhuK4eAw",
+  "mv-linIKi5fpIU": "icXV-DmTJkc",
+  "mv-cKSBtQoLgU4": "VxA38FZD71w",
+  "mv-I-5oFpRt71A": "tikPQpPPJlQ",
+  "mv-ptIw4bPuZRY": "oohiWV6BP5E",
+  "mv-l2jvIuTp534": "dgN0JbJfzFA",
+  "mv-YjPMupS1Lg4": "YBMVdtDeK18",
+  "mv-1cnndBdzCAk": "EcgekHwsBgA",
+  "mv-M-Eyhjkepy0": "tpnu2s-Agjg",
+  "mv-fp3F6TqBsAU": "02Ap3uMNiw8",
+  "mv-8T_1lis5pFo": "LAGDDUyrvYY",
+  "mv-UfTpKaKXbG4": "vV4zUFFnhms",
+  "mv-l96CCKCktOU": "y4GgYi-bBq8",
+  "mv-I0jHbsidh1g": "aqJAikjjJsM",
+  "mv-eYqSJhpNIYY": "PjuFk62s1N4",
+  "mv-m6CFrfKw60w": "IMXCx1judaA",
+  "mv-Gw96jPDtoDQ": "T09cJRSCqvw",
+  "mv-exOi_zsOHwM": "D-bImpgOgZQ",
+  "mv-2eOg5DoYuwU": "Pm_q0ACjP_k",
+  "mv-LU7xD_yx43c": "v6y7Z0F1h5g",
+  "mv-OHAjc-ayhus": "n9GWKPu9Fh8",
+  "mv-VD_ztcqWBAY": "wyz1uyeRvBg",
+  "mv-SIwfXPESJ8k": "dwNhKoDnhSA",
+  "mv-t75qlQPXJGw": "YLG1yiWkZM0",
+  "mv-J_DE2d1F9wU": "OkLfH_Itndk",
+  "mv-lpg5nhWapjU": "kkBOoVdwZak",
+  "mv-rsjaFk0Z5es": "OBV-HCXoB_s",
+  "mv-6eFajRiOrpY": "5X3hC6qBuEc",
+  "mv-iWeRglrNu6E": "lb8ykprY3gE",
+  "mv-gY-7i-T76o0": "_vEM0ebafeU",
+  "mv-0u_zA8BJG6A": "hurYJCgf-7Y",
+  "mv-trfICAvffBs": "4FBGVoKBj84",
+  "mv-wriTi0J_-1A": "TRN2XtOi8IE",
+  "mv-aDaWuvpB_Kw": "JPZo1PJIArQ",
+  "mv-HA3WzXw8vM8": "UE3xC7W7u9I",
+  "mv-iyU1t8G0LZw": "3IiBXtkdb1c",
+  "mv-9f-tksBZ1Wk": "rH1DXeUH_Ng",
+  "mv-PmkN1iH4Ci4": "KcDvGQXYSyI",
+  "mv-jz8O2t2r8Gs": "eYGUboWTtDw",
+  "mv-DAzN019hKhc": "2BWZN71ahNI",
+  "mv-fhzKLBZJC3w": "5RaU8K8sLTM",
+  "mv-k7rHDHJG1jA": "enOueGJxOO8",
+  "mv-C47K1TX9PAA": "XOaSFj7Q6HY",
+  "mv-jSf6S6ny6-A": "e4Qj8c7epFY",
+  "mv-Y8HeOA95UzQ": "gLHMcV4oV3I",
+  "mv-gc0_Acq8dV4": "FEo4PRgcpF0",
+  "mv-XPUN-w543bc": "xw7N86d41VA",
+  "mv-qwYhKlY4Tx0": "XoxFd8Z3DUg"
+});
+Object.assign(window.MV_LYRIC_PAIRS, {
+  "_HOvT1l-5xw": {
+    "record": 33852775,
+    "title": "Friday night",
+    "artist": "なとり / natori",
+    "seconds": 177,
+    "channelId": "UC5hhaaGgz7LKt_abggs0qWQ"
+  },
+  "BEdA5R4pymQ": {
+    "record": 23276804,
+    "title": "ウエディング",
+    "artist": "音田 雅則",
+    "seconds": 319,
+    "channelId": "UCCmU7XwwWAM0j5TVhcTERLg"
+  },
+  "UgG0P2sHoU4": {
+    "record": 38684386,
+    "title": "サクラキミワタシ",
+    "artist": "tuki.",
+    "seconds": 205,
+    "channelId": "UCtrbtNbdI4jwRQPG35Mtn2A"
+  },
+  "PXkHAlskFAM": {
+    "record": 30932000,
+    "title": "晴る - Sunny",
+    "artist": "Yorushika",
+    "seconds": 273,
+    "channelId": "UCabLXblrQG4cO8F9qdd4Xsw"
+  },
+  "qp0AktOIAag": {
+    "record": 33053578,
+    "title": "Zenzenzense (Movie Ver․)",
+    "artist": "RADWIMPS",
+    "seconds": 286,
+    "channelId": "UCT418-ChE6rgGuQlqzFsKZA"
+  },
+  "rz9AHdaZ9UI": {
+    "record": 37840131,
+    "title": "食卓",
+    "artist": "なとり",
+    "seconds": 207,
+    "channelId": "UC5hhaaGgz7LKt_abggs0qWQ"
+  },
+  "mg2s-720sZ4": {
+    "record": 39490946,
+    "title": "エメラルド - Emerald",
+    "artist": "Tatsuya Kitani",
+    "seconds": 238,
+    "channelId": "UChMOQ1DOaMPHX_KtFhRQszw"
+  },
+  "nFugdpPMxKc": {
+    "record": 37628758,
+    "title": "遺書 - Final Draft",
+    "artist": "Tatsuya Kitani",
+    "seconds": 186,
+    "channelId": "UChMOQ1DOaMPHX_KtFhRQszw"
+  },
+  "8wCTO8yTZZM": {
+    "record": 40310699,
+    "title": "れびてーしょん - LEVITATION",
+    "artist": "Tatsuya Kitani",
+    "seconds": 243,
+    "channelId": "UChMOQ1DOaMPHX_KtFhRQszw"
+  },
+  "m5ZAA8gxAU8": {
+    "record": 40612973,
+    "title": "火種 - HIDANE",
+    "artist": "Tatsuya Kitani",
+    "seconds": 205,
+    "channelId": "UChMOQ1DOaMPHX_KtFhRQszw"
+  },
+  "9Wl1d_RZ0o4": {
+    "record": 40624900,
+    "title": "かすかなはな - Kasuka na Hana (feat. BABYMETAL)",
+    "artist": "Tatsuya Kitani",
+    "seconds": 188,
+    "channelId": "UChMOQ1DOaMPHX_KtFhRQszw"
+  },
+  "ywTX2FhLIK8": {
+    "record": 40295853,
+    "title": "culture",
+    "artist": "tatsuya kitani",
+    "seconds": 178,
+    "channelId": "UChMOQ1DOaMPHX_KtFhRQszw"
+  },
+  "fJWHx4ymnhI": {
+    "record": 41518093,
+    "title": "Your Gaze, Crepuscular",
+    "artist": "Tatsuya Kitani",
+    "seconds": 206,
+    "channelId": "UChMOQ1DOaMPHX_KtFhRQszw"
+  },
+  "vi9qAV4sloA": {
+    "record": 41516955,
+    "title": "lost and found",
+    "artist": "tatsuya kitani",
+    "seconds": 250,
+    "channelId": "UChMOQ1DOaMPHX_KtFhRQszw"
+  },
+  "rxgxUHz7n_g": {
+    "record": 42422317,
+    "title": "Tell Me About You",
+    "artist": "Tatsuya Kitani",
+    "seconds": 151,
+    "channelId": "UChMOQ1DOaMPHX_KtFhRQszw"
+  },
+  "eEOjJdlCokM": {
+    "record": 34761389,
+    "title": "you more",
+    "artist": "tatsuya kitani",
+    "seconds": 268,
+    "channelId": "UChMOQ1DOaMPHX_KtFhRQszw"
+  },
+  "ugkaRDSVxzI": {
+    "record": 42269567,
+    "title": "次回予告 - Preview of Me",
+    "artist": "Tatsuya Kitani",
+    "seconds": 189,
+    "channelId": "UChMOQ1DOaMPHX_KtFhRQszw"
+  },
+  "7aQvhuK4eAw": {
+    "record": 32149440,
+    "title": "Even as an Adult",
+    "artist": "Tatsuya Kitani",
+    "seconds": 182,
+    "channelId": "UChMOQ1DOaMPHX_KtFhRQszw"
+  },
+  "icXV-DmTJkc": {
+    "record": 27647950,
+    "title": "Somewhere Far Away",
+    "artist": "Tatsuya Kitani",
+    "seconds": 216,
+    "channelId": "UChMOQ1DOaMPHX_KtFhRQszw"
+  },
+  "VxA38FZD71w": {
+    "record": 38696360,
+    "title": "バーゲンセール",
+    "artist": "Masanori Otoda",
+    "seconds": 146,
+    "channelId": "UCCmU7XwwWAM0j5TVhcTERLg"
+  },
+  "tikPQpPPJlQ": {
+    "record": 12125132,
+    "title": "ペアリング",
+    "artist": "Masanori Otoda",
+    "seconds": 190,
+    "channelId": "UCCmU7XwwWAM0j5TVhcTERLg"
+  },
+  "oohiWV6BP5E": {
+    "record": 35735788,
+    "title": "聖なるクリスマス",
+    "artist": "Masanori Otoda",
+    "seconds": 252,
+    "channelId": "UCCmU7XwwWAM0j5TVhcTERLg"
+  },
+  "dgN0JbJfzFA": {
+    "record": 39999505,
+    "title": "Yodaka",
+    "artist": "Kenshi Yonezu",
+    "seconds": 199,
+    "channelId": "UCC_OGcKdYY-aWFvVMFVGbzw"
+  },
+  "YBMVdtDeK18": {
+    "record": 36458367,
+    "title": "烏 - Raven - Karasu - Raven",
+    "artist": "Kenshi Yonezu",
+    "seconds": 249,
+    "channelId": "UCC_OGcKdYY-aWFvVMFVGbzw"
+  },
+  "EcgekHwsBgA": {
+    "record": 24879963,
+    "title": "1991",
+    "artist": "Kenshi Yonezu",
+    "seconds": 228,
+    "channelId": "UCC_OGcKdYY-aWFvVMFVGbzw"
+  },
+  "tpnu2s-Agjg": {
+    "record": 16888889,
+    "title": "BOW AND ARROW",
+    "artist": "Kenshi Yonezu",
+    "seconds": 176,
+    "channelId": "UCC_OGcKdYY-aWFvVMFVGbzw"
+  },
+  "02Ap3uMNiw8": {
+    "record": 16717326,
+    "title": "Plazma",
+    "artist": "Kenshi Yonezu",
+    "seconds": 181,
+    "channelId": "UCC_OGcKdYY-aWFvVMFVGbzw"
+  },
+  "LAGDDUyrvYY": {
+    "record": 36912058,
+    "title": "abyss in the world",
+    "artist": "Eve",
+    "seconds": 236,
+    "channelId": "UCXW81UHV3UeWUjVMr11ov2A"
+  },
+  "vV4zUFFnhms": {
+    "record": 25115122,
+    "title": "Underdog",
+    "artist": "Eve",
+    "seconds": 194,
+    "channelId": "UCXW81UHV3UeWUjVMr11ov2A"
+  },
+  "y4GgYi-bBq8": {
+    "record": 24452776,
+    "title": "Iolite",
+    "artist": "EVE",
+    "seconds": 218,
+    "channelId": "UCXW81UHV3UeWUjVMr11ov2A"
+  },
+  "aqJAikjjJsM": {
+    "record": 15902643,
+    "title": "Lazy Cat",
+    "artist": "Eve",
+    "seconds": 156,
+    "channelId": "UCXW81UHV3UeWUjVMr11ov2A"
+  },
+  "PjuFk62s1N4": {
+    "record": 13192517,
+    "title": "Teenage Blue",
+    "artist": "Eve",
+    "seconds": 226,
+    "channelId": "UCXW81UHV3UeWUjVMr11ov2A"
+  },
+  "IMXCx1judaA": {
+    "record": 2698193,
+    "title": "Avant",
+    "artist": "Eve",
+    "seconds": 205,
+    "channelId": "UCXW81UHV3UeWUjVMr11ov2A"
+  },
+  "T09cJRSCqvw": {
+    "record": 15612260,
+    "title": "Kororon",
+    "artist": "Eve",
+    "seconds": 238,
+    "channelId": "UCXW81UHV3UeWUjVMr11ov2A"
+  },
+  "D-bImpgOgZQ": {
+    "record": 18792859,
+    "title": "Bokurano",
+    "artist": "Eve",
+    "seconds": 218,
+    "channelId": "UCXW81UHV3UeWUjVMr11ov2A"
+  },
+  "Pm_q0ACjP_k": {
+    "record": 18817404,
+    "title": "FightSong",
+    "artist": "Eve",
+    "seconds": 213,
+    "channelId": "UCXW81UHV3UeWUjVMr11ov2A"
+  },
+  "v6y7Z0F1h5g": {
+    "record": 36595353,
+    "title": "Make Me Wonder",
+    "artist": "OFFICIAL HIGE DANDISM",
+    "seconds": 233,
+    "channelId": "UC84Rm0a3gimYXPtqp5O_JRw"
+  },
+  "n9GWKPu9Fh8": {
+    "record": 33258880,
+    "title": "あぶく - Bubble",
+    "artist": "Yorushika",
+    "seconds": 235,
+    "channelId": "UCabLXblrQG4cO8F9qdd4Xsw"
+  },
+  "wyz1uyeRvBg": {
+    "record": 27671389,
+    "title": "茜 - Madder",
+    "artist": "Yorushika",
+    "seconds": 226,
+    "channelId": "UCabLXblrQG4cO8F9qdd4Xsw"
+  },
+  "dwNhKoDnhSA": {
+    "record": 30533211,
+    "title": "櫂 - Paddle",
+    "artist": "Yorushika",
+    "seconds": 239,
+    "channelId": "UCabLXblrQG4cO8F9qdd4Xsw"
+  },
+  "YLG1yiWkZM0": {
+    "record": 30358322,
+    "title": "千鳥 - Plover",
+    "artist": "Yorushika",
+    "seconds": 253,
+    "channelId": "UCabLXblrQG4cO8F9qdd4Xsw"
+  },
+  "OkLfH_Itndk": {
+    "record": 31060463,
+    "title": "忘れてください - Forget it",
+    "artist": "Yorushika",
+    "seconds": 218,
+    "channelId": "UCabLXblrQG4cO8F9qdd4Xsw"
+  },
+  "kkBOoVdwZak": {
+    "record": 33483381,
+    "title": "ultra魂 - ultra soul",
+    "artist": "ZUTOMAYO",
+    "seconds": 80,
+    "channelId": "UCrpcd5WtOrdCsx5cufc4JRQ"
+  },
+  "OBV-HCXoB_s": {
+    "record": 33993502,
+    "title": "yomosugara",
+    "artist": "ZUTOMAYO",
+    "seconds": 214,
+    "channelId": "UCrpcd5WtOrdCsx5cufc4JRQ"
+  },
+  "5X3hC6qBuEc": {
+    "record": 31939297,
+    "title": "形 - Pain Give Form",
+    "artist": "ZUTOMAYO",
+    "seconds": 200,
+    "channelId": "UCrpcd5WtOrdCsx5cufc4JRQ"
+  },
+  "lb8ykprY3gE": {
+    "record": 32596481,
+    "title": "零-zero-",
+    "artist": "tuki.",
+    "seconds": 239,
+    "channelId": "UCtrbtNbdI4jwRQPG35Mtn2A"
+  },
+  "_vEM0ebafeU": {
+    "record": 38108562,
+    "title": "かげろう - Kagerou",
+    "artist": "Vaundy",
+    "seconds": 275,
+    "channelId": "UC8_Ag6BVp43Vmrx6eillK9g"
+  },
+  "hurYJCgf-7Y": {
+    "record": 36625189,
+    "title": "イデアが溢れて眠れない - idea ga afurete nemurenai",
+    "artist": "Vaundy",
+    "seconds": 263,
+    "channelId": "UC8_Ag6BVp43Vmrx6eillK9g"
+  },
+  "4FBGVoKBj84": {
+    "record": 33167611,
+    "title": "The SILENCE",
+    "artist": "Vaundy",
+    "seconds": 299,
+    "channelId": "UC8_Ag6BVp43Vmrx6eillK9g"
+  },
+  "TRN2XtOi8IE": {
+    "record": 37202092,
+    "title": "ずっとラブソング - zutto love song",
+    "artist": "Vaundy",
+    "seconds": 213,
+    "channelId": "UC8_Ag6BVp43Vmrx6eillK9g"
+  },
+  "JPZo1PJIArQ": {
+    "record": 34699275,
+    "title": "偉生人 - Iseijin",
+    "artist": "Vaundy",
+    "seconds": 209,
+    "channelId": "UC8_Ag6BVp43Vmrx6eillK9g"
+  },
+  "UE3xC7W7u9I": {
+    "record": 33079783,
+    "title": "It's Alright",
+    "artist": "Fujii Kaze",
+    "seconds": 203,
+    "channelId": "UCxjfYUXFwmjUCGHMeBri5_w"
+  },
+  "3IiBXtkdb1c": {
+    "record": 32220959,
+    "title": "Feelin’ Go(o)d",
+    "artist": "Fujii Kaze",
+    "seconds": 261,
+    "channelId": "UCxjfYUXFwmjUCGHMeBri5_w"
+  },
+  "rH1DXeUH_Ng": {
+    "record": 4046548,
+    "title": "Kiri Ga Naikara",
+    "artist": "Fujii Kaze",
+    "seconds": 218,
+    "channelId": "UCxjfYUXFwmjUCGHMeBri5_w"
+  },
+  "KcDvGQXYSyI": {
+    "record": 38283316,
+    "title": "GO GHOST",
+    "artist": "King Gnu",
+    "seconds": 171,
+    "channelId": "UC9tx_HmhNISUR39M29r9a8A"
+  },
+  "eYGUboWTtDw": {
+    "record": 14028459,
+    "title": "ねっこ - Nekko",
+    "artist": "King Gnu",
+    "seconds": 240,
+    "channelId": "UC9tx_HmhNISUR39M29r9a8A"
+  },
+  "2BWZN71ahNI": {
+    "record": 34257455,
+    "title": "硝子窓 - GLASS WINDOW",
+    "artist": "King Gnu",
+    "seconds": 220,
+    "channelId": "UC9tx_HmhNISUR39M29r9a8A"
+  },
+  "5RaU8K8sLTM": {
+    "record": 3382115,
+    "title": "SPECIALZ",
+    "artist": "King Gnu",
+    "seconds": 239,
+    "channelId": "UC9tx_HmhNISUR39M29r9a8A"
+  },
+  "enOueGJxOO8": {
+    "record": 3382128,
+    "title": "Stardom",
+    "artist": "King Gnu",
+    "seconds": 218,
+    "channelId": "UC9tx_HmhNISUR39M29r9a8A"
+  },
+  "XOaSFj7Q6HY": {
+    "record": 15619606,
+    "title": "雨燦々 - Ame Sansan",
+    "artist": "King Gnu",
+    "seconds": 299,
+    "channelId": "UC9tx_HmhNISUR39M29r9a8A"
+  },
+  "e4Qj8c7epFY": {
+    "record": 18179093,
+    "title": "泡",
+    "artist": "King Gnu",
+    "seconds": 274,
+    "channelId": "UC9tx_HmhNISUR39M29r9a8A"
+  },
+  "gLHMcV4oV3I": {
+    "record": 12935494,
+    "title": "三文小説 - Sanmon Shosetsu",
+    "artist": "King Gnu",
+    "seconds": 281,
+    "channelId": "UC9tx_HmhNISUR39M29r9a8A"
+  },
+  "FEo4PRgcpF0": {
+    "record": 12249801,
+    "title": "どろん - Doron",
+    "artist": "King Gnu",
+    "seconds": 183,
+    "channelId": "UC9tx_HmhNISUR39M29r9a8A"
+  },
+  "xw7N86d41VA": {
+    "record": 66397,
+    "title": "Teenager Forever",
+    "artist": "King Gnu",
+    "seconds": 190,
+    "channelId": "UC9tx_HmhNISUR39M29r9a8A"
+  },
+  "XoxFd8Z3DUg": {
+    "record": 39245303,
+    "title": "咲き誇れ - The Bloom",
+    "artist": "YOASOBI",
+    "seconds": 247,
+    "channelId": "UCI6B8NkZKqlFWoiC_xE-hzA"
+  }
+});
