@@ -38,7 +38,7 @@ const LIMIT = Number(opt('limit', '0')) || Infinity;
 const CONCURRENCY = Math.max(1, Number(opt('concurrency', '3')) || 3);
 const REFRESH = args.includes('--refresh');
 const REPORT_ONLY = args.includes('--report-only');
-const CACHE_VERSION = 2; // bump when probe logic changes
+const CACHE_VERSION = 4; // bump when probe logic changes
 const UA = 'otoha-index-prototype/0.1 (offline catalog indexing; contact: repo owner)';
 
 // ---------------------------------------------------------------- catalog --
@@ -205,7 +205,12 @@ async function probeSong(song, artistOf) {
         probe.audio = { id: audio.id, title: audio.title, artist: audio.artist,
           album: audio.album || '', seconds: audio.seconds, channelId: audio.channelId };
         try {
-          const record = await recordingRecord(audio, titles, artists);
+          // LRCLIB rate-limits under concurrency; one retry after a pause
+          // separates transient failures from genuine no-matches.
+          const record = await recordingRecord(audio, titles, artists).catch(async e => {
+            await new Promise(r => setTimeout(r, 3000));
+            return recordingRecord(audio, titles, artists);
+          });
           if (record) probe.strictRecord = { id: record.id, duration: record.duration, albumName: record.albumName || '' };
         } catch (e) { probe.errors.push('record: ' + e.message); }
       }

@@ -81,8 +81,12 @@ export async function recordingRecord(info,titles,artists) {
   if(!info.studio||!info.album||!matched(names(artists),info.artist))return null;
   const allowedTitles=names([info.title,...titles]),allowedArtists=names([info.artist,...artists]);
   const rows=await lyricCandidates([info.title,...titles],[info.artist,...artists]);
+  // Album name is a preference, not a requirement: distributors localize it
+  // (Theater vs 劇場, The Abyss vs 深海), so exact equality rejects correct
+  // records. Title, artist, duration and text consistency carry the match;
+  // a live/remix album name still disqualifies a candidate.
   const records=rows.filter(r=>r.syncedLyrics&&r.plainLyrics&&!r.instrumental&&matched(allowedTitles,r.trackName)&&matched(allowedArtists,r.artistName)&&
-     releaseName(r.albumName)===releaseName(info.album)&&Math.abs(r.duration-info.seconds)<=1.5&&/[ぁ-ヿ]/.test(r.plainLyrics));
+     !knownVersion.test(r.albumName||'')&&Math.abs(r.duration-info.seconds)<=1.5&&/[ぁ-ヿ]/.test(r.plainLyrics));
   // Reject partial, out-of-order and conflicting transcriptions.
   const valid=[];
   for(const r of records){
@@ -98,12 +102,31 @@ export async function recordingRecord(info,titles,artists) {
     }
     if(Number.isFinite(prior)&&cues.length>=3&&normalize(text.join(''))===normalize(r.plainLyrics))valid.push({r,cues,text:text.map(normalize)});
   }
+  return chooseRecord(valid,info);
+}
+// LRCLIB often holds several transcriptions of one recording whose cue
+// times disagree by more than 350 ms. Instead of rejecting the song,
+// cluster candidates by mutual agreement and take the consensus cluster:
+// largest first, then most album-name matches. A tie on both stays
+// rejected, as does a lone candidate contradicted by an equal rival.
+export function chooseRecord(valid,info) {
   if (!valid.length) return null;
-  valid.sort((a,b) => Math.abs(a.r.duration-info.seconds)-Math.abs(b.r.duration-info.seconds));
-  const first = valid[0];
-  if (valid.some(v => v.cues.length !== first.cues.length ||
-      v.cues.some((t,i) => v.text[i] !== first.text[i] || Math.abs(t-first.cues[i]) > 0.35))) return null;
-  return valid[0].r;
+  const albumMatches = v => releaseName(v.r.albumName)===releaseName(info.album) ? 1 : 0;
+  const sorted=[...valid].sort((a,b) =>
+    albumMatches(b)-albumMatches(a) ||
+    Math.abs(a.r.duration-info.seconds)-Math.abs(b.r.duration-info.seconds));
+  const agrees = (a,b) => a.cues.length===b.cues.length &&
+    a.cues.every((t,i) => a.text[i]===b.text[i] && Math.abs(t-b.cues[i])<=0.35);
+  const clusters=[];
+  for (const v of sorted) {
+    const cluster=clusters.find(c => agrees(v,c[0]));
+    if (cluster) cluster.push(v); else clusters.push([v]);
+  }
+  const score = c => [c.length,c.reduce((n,v) => n+albumMatches(v),0)];
+  clusters.sort((a,b) => score(b)[0]-score(a)[0] || score(b)[1]-score(a)[1]);
+  const [best,runnerUp]=clusters;
+  if (runnerUp && score(best)[0]===score(runnerUp)[0] && score(best)[1]===score(runnerUp)[1]) return null;
+  return best[0].r;
 }
 async function uploadRecord(info,titles,artists) {
   if(!titles.length||!artists.length||knownVersion.test(info.title))return null;
@@ -167,6 +190,9 @@ export async function songLookup(request) {
       const englishArtist=artists.find(a=>/^[\x20-\x7e]+$/.test(a))||artists[0];
       const attempts=[findRecording(titles,artists)];
       if(englishTitle)attempts.push(findRecording([englishTitle,...titles],[englishArtist,...artists]));
+      // ASCII titles get no English-title attempt; a Latin-artist query
+      // still surfaces studio audio the Japanese query misses.
+      else if(englishArtist!==artists[0])attempts.push(findRecording(titles,[englishArtist,...artists]));
       const discovered=await Promise.allSettled(attempts);
       const videos=[...new Map(discovered.flatMap(r=>r.status==='fulfilled'&&r.value?[[r.value.id,r.value]]:[])).values()];
       const paired=await Promise.allSettled(videos.map(async video=>{
