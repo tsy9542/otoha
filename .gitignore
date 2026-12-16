@@ -6,3 +6,4 @@ dist/
 .wrangler/
 public/playlist-cache/
 .DS_Store
+data/.cache/
