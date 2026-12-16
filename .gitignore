@@ -7,3 +7,4 @@ dist/
 public/playlist-cache/
 .DS_Store
 data/.cache/
+data/.cache-backup/

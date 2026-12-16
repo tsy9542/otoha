@@ -14,7 +14,8 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const discovered = JSON.parse(readFileSync(join(root, 'data', 'discovered-pairs.json'), 'utf8')).pairs;
+const pairsFile = process.argv[2] || 'data/discovered-pairs.json';
+const discovered = JSON.parse(readFileSync(join(root, pairsFile), 'utf8')).pairs;
 
 globalThis.window = globalThis;
 for (const name of ['version-pairs', 'recording-pairs']) {
@@ -29,14 +30,20 @@ console.log(`discovered ${discovered.length}, already merged ${discovered.length
 if (!fresh.length) process.exit(0);
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function fetchRecord(id) {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch('https://lrclib.net/api/get/' + id, {
+      headers: { 'User-Agent': 'otoha-index-prototype/0.1 (offline catalog indexing)' },
+      signal: AbortSignal.timeout(8000),
+    }).catch(() => null);
+    if (res?.ok) return res.json();
+    if (attempt >= 5) throw new Error(`LRCLIB ${id} HTTP ${res?.status || 'network'}`);
+    await sleep(2000 * (attempt + 1)); // LRCLIB rate limit (429) backoff
+  }
+}
 const rows = [];
 for (const pair of fresh) {
-  const res = await fetch('https://lrclib.net/api/get/' + pair.record, {
-    headers: { 'User-Agent': 'otoha-index-prototype/0.1 (offline catalog indexing)' },
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!res.ok) throw new Error(`LRCLIB ${pair.record} HTTP ${res.status}`);
-  const record = await res.json();
+  const record = await fetchRecord(pair.record);
   if (record.id !== pair.record || !record.syncedLyrics) {
     throw new Error(`LRCLIB ${pair.record} changed since discovery; rerun build-index`);
   }
