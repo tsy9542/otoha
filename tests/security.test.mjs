@@ -32,6 +32,15 @@ test('upstream responses and request bodies are size-bounded',async()=>{
   await assert.rejects(readBounded(new Response('abcd').body,3),/Body too large/);
   await assert.rejects(safeUpstream('https://example.org/'),/Upstream not allowed/);
 });
+test('upstream redirects are rejected without redirect:error',async()=>{
+  const original=globalThis.fetch;
+  let seen;
+  globalThis.fetch=async(url,init)=>{seen=init;return new Response(null,{status:302,headers:{location:'https://example.org/'}})};
+  try{
+    await assert.rejects(safeUpstream('https://lrclib.net/api/get/1'),/Upstream redirect rejected/);
+    assert.equal(seen.redirect,'manual');
+  }finally{globalThis.fetch=original}
+});
 test('metadata caches do not include lyric or playlist payloads',async()=>{
   const original=globalThis.fetch;
   let calls=0;
