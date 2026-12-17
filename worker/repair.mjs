@@ -6,9 +6,10 @@ import {findRecording,recordingRecord} from './song.mjs';
 const key='otoha:catalog:v1', minute=60000;
 const clean=x=>String(x||'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]/gu,'');
 const videoId=/^[\w-]{11}$/;
-const otherVersion=/\b(?:live|instrumental|remix|karaoke|acoustic|cover|short ver|the first take)\b|カラオケ|弾き語り|ライブ版/i;
+const otherVersion=/\b(?:live|instrumental|remix|karaoke|acoustic|cover|short ver|live\d+|the first take|tour|concert|arena|dome)\b|カラオケ|弾き語り|ライブ版|[（(]ライブ[）)]/i;
 const ids=new Map(plan.jobs.map(j=>[j.id,j]));
-const json=async url=>(await safeUpstream(url)).json();
+const json=async url=>(await safeUpstream(url,url.startsWith('https://lrclib.net/')?
+  {headers:{'User-Agent':'OTOHA/1.1 (https://github.com/tsy9542/otoha)'}}:{})).json();
 
 export function validRecord(r,pair){
   if(!r||r.id!==pair.record||!r.syncedLyrics||!r.plainLyrics||r.instrumental||
@@ -32,14 +33,19 @@ export function validRecord(r,pair){
   return text.length>=3&&clean(text.join(''))===clean(r.plainLyrics);
 }
 
-async function mediaOK(id){
+async function mediaOK(id,channelId){
   if(!videoId.test(id))return false;
   const url='https://www.youtube.com/oembed?format=json&url='+encodeURIComponent('https://www.youtube.com/watch?v='+id);
-  const data=await json(url);
-  return Boolean(data.title&&data.author_name);
+  let data;
+  try{data=await json(url)}
+  catch(error){
+    if(/HTTP (401|403|404|410)$/.test(error.message))return false;
+    throw error;
+  }
+  return Boolean(data.title&&data.author_name&&(!channelId||data.author_url==='https://www.youtube.com/channel/'+channelId));
 }
 async function checkPair(id,pair){
-  const [media,lyrics]=await Promise.allSettled([mediaOK(id),json('https://lrclib.net/api/get/'+pair.record)]);
+  const [media,lyrics]=await Promise.allSettled([mediaOK(id,pair.channelId),json('https://lrclib.net/api/get/'+pair.record)]);
   for(const x of [media,lyrics])if(x.status==='rejected'&&!/HTTP (404|410)$/.test(x.reason?.message))throw x.reason;
   return {media:media.value===true,lyrics:validRecord(lyrics.value,pair)};
 }
@@ -57,7 +63,7 @@ export async function inspectSong(job,previous,round=0){
     if(!health.media)blocked.add(id);
     if(health.media&&health.lyrics)working=true;
   }
-  if(working&&!blocked.size)return {status:'healthy'};
+  if(working)return {status:'healthy'};
   if(otherVersion.test(titles[0]))return {status:'version'};
   // A failed MV can be replaced by a recording. Never move its clock to another upload.
   const latin=artists.find(a=>/^[\x20-\x7e]+$/.test(a));
@@ -66,16 +72,30 @@ export async function inspectSong(job,previous,round=0){
   const queries=[[titles,artists]];
   if(alias||latin&&latin!==artists[0])queries.push([alias?[alias,...titles]:titles,latin?[latin,...artists]:artists]);
   if(alternate)queries.reverse();
+  const expected=job.seconds||index[job.audio]?.seconds||previous?.pair?.seconds;
   const fits=v=>!blocked.has(v.id)&&!otherVersion.test(v.album)&&
-    (!job.seconds||Math.abs(v.seconds-job.seconds)<=3);
+    (!expected||Math.abs(v.seconds-expected)<=3);
   let audio;
   for(const [names,performers] of queries){
     audio=await findRecording(names,performers,'TW',fits,true);
     if(audio)break;
   }
   if(!audio)return {status:'no-audio'};
-  if(!await mediaOK(audio.id))return {status:'unavailable'};
-  const r=await recordingRecord(audio,titles,artists);
+  if(!await mediaOK(audio.id,audio.channelId))return {status:'unavailable'};
+  // Bound expensive lyric searches per tick, alternating local and English names.
+  const paths=[
+    {track_name:titles[0],artist_name:artists[0]},
+    {track_name:alias||audio.title,artist_name:latin||audio.artist},
+    {track_name:titles[0]}
+  ];
+  const unique=[...new Set(paths.map(p=>String(new URLSearchParams(p))))];
+  const candidates=new Map();
+  for(let i=0;i<Math.min(2,unique.length);i++){
+    const rows=await json('https://lrclib.net/api/search?'+unique[(round+i)%unique.length]);
+    if(!Array.isArray(rows))throw Error('Bad lyrics response');
+    for(const row of rows)if(Number.isSafeInteger(row?.id))candidates.set(row.id,row);
+  }
+  const r=await recordingRecord(audio,titles,artists,[...candidates.values()]);
   if(!r)return {status:'no-clock'};
   const pair={record:r.id,title:r.trackName,artist:r.artistName,seconds:audio.seconds,channelId:audio.channelId};
   if(!validRecord(r,pair)||!Number.isSafeInteger(pair.record)||!pair.title||!pair.artist||
@@ -128,6 +148,8 @@ export async function readRepairs(env){
   const state=env.REPAIR_STATE?await env.REPAIR_STATE.get(key,{type:'json',cacheTtl:90}):null;
   const updates=Object.entries(state?.patches||{}).filter(([id,p])=>ids.get(id)?.base===p.base)
     .map(([id,p])=>({id,video:p.video,pair:p.pair}));
-  return Response.json({version:1,total:plan.jobs.length,lastRun:state?.lastRun||null,
+  return Response.json({version:1,enabled:Boolean(env.REPAIR_STATE),total:plan.jobs.length,lastRun:state?.lastRun||null,
+    cursor:(state?.cursor||0)%plan.jobs.length,cycles:Math.floor((state?.cursor||0)/plan.jobs.length),
+    queued:state?.retry?.length||0,cooldownUntil:state?.cooldown||null,
     attempts:state?.attempts||0,counts:state?.counts||{},updates});
 }

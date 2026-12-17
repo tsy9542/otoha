@@ -46,3 +46,33 @@ test('public API cannot trigger repairs, select a target or edit data',async()=>
   }
   assert.equal(await env.REPAIR_STATE.get(),undefined);
 });
+
+test('a removed recording is replaced only with an official track and matching lyric clock',async t=>{
+  const job=plan.jobs.find(j=>j.id==='work-387282');
+  const next='newVideoId1',channelId='UC'+'b'.repeat(22);
+  const meta={title:job.titles[0],artist:job.artist};
+  const record={...lyrics,artistName:meta.artist,trackName:meta.title,duration:150,syncedLyrics:lyrics.syncedLyrics.replace('00:19','02:19')};
+  const column=runs=>({musicResponsiveListItemFlexColumnRenderer:{text:{runs}}});
+  const playNavigationEndpoint={watchEndpoint:{videoId:next,watchEndpointMusicSupportedConfigs:{watchEndpointMusicConfig:{musicVideoType:'MUSIC_VIDEO_TYPE_ATV'}}}};
+  const row={playlistItemData:{videoId:next},overlay:{musicItemThumbnailOverlayRenderer:{content:{musicPlayButtonRenderer:{playNavigationEndpoint}}}},
+    flexColumns:[column([{text:meta.title}]),column([
+      {text:meta.artist,navigationEndpoint:{browseEndpoint:{browseId:channelId}}},
+      {text:'album',navigationEndpoint:{browseEndpoint:{browseId:'MPREexample'}}},{text:'2:30'}])]};
+  const tab={tabRenderer:{content:{sectionListRenderer:{contents:[{musicShelfRenderer:{contents:[{musicResponsiveListItemRenderer:row}]}}]}}}};
+  let accepted=false;
+  t.mock.method(globalThis,'fetch',async url=>{
+    if(url.hostname==='music.youtube.com')return Response.json({contents:{tabbedSearchResultsRenderer:{tabs:[tab]}}});
+    if(url.hostname==='www.youtube.com'&&url.searchParams.get('url')?.endsWith(next))
+      return Response.json({title:meta.title,author_name:meta.artist,author_url:'https://www.youtube.com/channel/'+(accepted?channelId:'wrong')});
+    if(url.pathname==='/api/search')return Response.json([record]);
+    return new Response(null,{status:404});
+  });
+  const env=storage(),jobs=[job];
+  assert.equal(await runRepair(env,100,undefined,jobs),'unavailable');
+  assert.equal((await (await readRepairs(env)).json()).updates.length,0);
+  accepted=true;
+  assert.equal(await runRepair(env,180100,undefined,jobs),'matched');
+  const data=await (await readRepairs(env)).json();
+  assert.equal(data.updates[0].video,next);assert.equal(data.updates[0].pair.record,10);
+  assert.ok(!JSON.stringify(data).includes('syncedLyrics'));
+});

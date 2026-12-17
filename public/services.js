@@ -76,12 +76,49 @@ function indexTracks(rows){
     indexedIds.set(row.id,song);
     registerTitles(song);
   }
+  // Attach extra names only after canonical bookmark IDs have been resolved.
+  applyCatalogUpdates(window.OTOHA_SUPPLEMENTS||[],true);
+}
+function applyCatalogUpdates(updates,bundled=false){
+  if(!Array.isArray(updates))return;
+  const songs=new Map(allJPTracks().map(t=>[t.id,t]));
+  for(const entry of updates.slice(0,songs.size)){
+    if(!entry||!songs.has(entry.id))continue;
+    const s=songs.get(entry.id),{video,pair}=entry;
+    if(bundled){
+      if(entry.aliases?.length){
+        s.titleAliases=[...new Set([...(s.titleAliases||[]),...entry.aliases])];
+        registerTitles(s);
+      }
+      if(entry.reading?.record&&!s.readingRecord)s.readingRecord=entry.reading;
+    }
+    if(typeof video!=='string'||!/^[\w-]{11}$/.test(video))continue;
+    if(pair){
+      if(!Number.isSafeInteger(pair.record)||pair.record<1||
+        ![pair.title,pair.artist].every(x=>typeof x==='string'&&x.trim()&&x.length<=180)||
+        !Number.isFinite(pair.seconds)||pair.seconds<1||pair.seconds>7200||
+        (s.duration&&Math.abs(s.duration-pair.seconds)>3)||
+        !/^UC[\w-]{22}$/.test(pair.channelId))continue;
+      const {title,artist,record,seconds,channelId}=pair;
+      window.MV_LYRIC_PAIRS[video]={title,artist,record,seconds,channelId};
+    }else if(!bundled||verifiedAudio(s))continue;
+    s.audioVideo=video;
+    window.OTOHA_AUDIO_BY_SONG[s.id]=video;
+  }
 }
 let catalogLoad;
 function loadCatalog(){
-  if(!catalogLoad)catalogLoad=fetchJSON('/search-backup.json',4000)
-    .catch(()=>fetchJSON('/search-backup.json',3500,{cache:'reload'})).then(indexTracks)
-    .catch(()=>{catalogLoad=null});
+  if(!catalogLoad){
+    // A missing or slow repair service never takes local search offline.
+    const updates=fetchJSON('/api/repairs',1800).catch(()=>null);
+    catalogLoad=fetchJSON('/search-backup.json',4000)
+      .catch(()=>fetchJSON('/search-backup.json',3500,{cache:'reload'}))
+      .then(async rows=>{
+        indexTracks(rows);
+        const snapshot=await updates;
+        if(snapshot?.version===1)applyCatalogUpdates(snapshot.updates);
+      }).catch(()=>{catalogLoad=null});
+  }
   return catalogLoad;
 }
 function localSearch(q){

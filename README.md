@@ -69,6 +69,18 @@ npm run deploy
 
 使用 Static Assets 提供前端資源，API 由 Worker 處理。部署前請確認帳戶方案、用量警示與 [Workers limits](https://developers.cloudflare.com/workers/platform/limits/)。
 
+## 逐句來源的排程維護
+
+Cloudflare Workers 每三分鐘觸發一次排程，依序檢查每首歌的 YouTube 版本和 LRCLIB 紀錄。每次處理一首，正常每天最多 480 次。新歌和已配對歌曲都在同一份清單。每四次執行最多取一次到期重試，避免單一來源拖住整輪。
+
+- 維護曲庫後執行 `node scripts/build-repair-plan.mjs`，再執行 `npm test`。請將更新的 `worker/repair-plan.json` 和曲庫一同提交。測試會比對瀏覽器與排程器使用的曲目、音源及時間軸。
+- `wrangler.toml` 設定排程和 `REPAIR_STATE`。初次部署需具備建立 Workers KV 命名空間的權限。不同環境應使用各自的命名空間。
+- [檢視排程狀態](https://otoha-jpop-studio.tsy9542.workers.dev/api/repairs) 可讀取最近執行時間 `lastRun`（Unix 毫秒）、已處理次數 `attempts`、本輪位置 `cursor`、完成輪數 `cycles`、等待重試數 `queued` 與各類檢查次數 `counts`。次數包含重試。同一首歌可能檢查多次，不能用來計算已配對曲數。
+- 暫時錯誤依序在 15、75、360 分鐘後進入可重試狀態，最多三次。HTTP 429 會暫停整體查詢至少 30 分鐘。暫時查不到、版本有衝突或沒有逐句時間時，保留上一個可用配對，等下一輪再查。
+- 找到替代音源時，核對發行音軌、頻道、歌手、曲名與片長。逐句時間須遞增且落在音源長度內，並核對正規化後的日文歌詞。只有通過的對應才存入 KV，瀏覽器下次載入曲庫時取得更新。沒有更新或服務逾時仍能讀取內建曲庫。
+- 排程只保存曲目與來源識別資料、片長、檢查進度及重試資訊。歌詞全文仍於歌曲開啟時載入。影片資訊可讀不保證每個地區或裝置都能播放，播放器會再次檢查實際影片與片長。
+- 可在本機使用 `npx wrangler dev --test-scheduled` 測試排程事件。正式環境的 `GET /api/repairs` 僅供讀取，不接受查詢參數或寫入。若超過預期執行間隔，先檢查 `cooldownUntil`、Worker 的 Triggers、KV 綁定與排程事件紀錄。
+
 ## 安全與隱私
 
 - API 驗證 HTTP 方法、參數及請求大小，對用戶端、歌單及外部查詢施行限流。

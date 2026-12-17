@@ -83,3 +83,43 @@ test('stalled seek reloads the same upload once and preserves the selected line'
   assert.equal(page.pendingSeek,null);assert.equal(page.current,1);
   assert.equal(reloads,1);
 });
+
+test('scheduled replacements are applied by stable ID only, without changing the music video',async()=>{
+  const c=client();
+  const fetchStatic=c.fetch;
+  const id='work-387282',video='abcdefghijk';
+  const pair={title:'LIVING DEAD',artist:'natori',record:101,seconds:150,channelId:'UC'+'a'.repeat(22)};
+  c.fetch=async url=>url==='/api/repairs'?Response.json({version:1,updates:[
+    {id:'unknown',video:'XXXXXXXXXXX',pair},{id,video,pair},
+    {id,video:'YYYYYYYYYYY',pair:{...pair,record:13.5}},
+    {id,video:'ZZZZZZZZZZZ',pair:{...pair,channelId:''}}
+  ]}):fetchStatic(url);
+  const original=vm.runInContext("getSong('work-387282').video",c);
+  await c.loadCatalog();
+  const track=c.localSearch('リビングデッド').find(t=>t.id===id);
+  assert.ok(track);assert.equal(track.video,original);
+  assert.equal(c.verifiedAudio(track),video);assert.ok(c.hasTiming(track));
+  assert.equal(c.MV_LYRIC_PAIRS[video].record,pair.record);
+  for(const bad of ['XXXXXXXXXXX','YYYYYYYYYYY','ZZZZZZZZZZZ'])assert.equal(c.MV_LYRIC_PAIRS[bad],undefined);
+});
+
+test('offline catalog retains the verified natori releases and a consistent scheduler index',async()=>{
+  const c=client();
+  await c.loadCatalog();
+  const snapshot=JSON.parse(readFileSync(new URL('../worker/repair-plan.json',import.meta.url),'utf8'));
+  const jobs=new Map(snapshot.jobs.map(j=>[j.id,j]));
+  const all=c.allJPTracks();
+  assert.equal(jobs.size,all.length);
+  for(const s of all){
+    const job=jobs.get(s.id);
+    assert.ok(job&&job.artist===s.artist&&job.titles.includes(s.title),s.id);
+    assert.equal(job.audio,c.verifiedAudio(s)||undefined,s.id);
+    assert.equal(Boolean(job.pins.length),c.hasTiming(s),s.id);
+  }
+  assert.ok(all.filter(c.hasTiming).length>=1850);
+  for(const title of ['リビングデッド','金木犀','夜の歯車','pupa','SPEED']){
+    const song=all.find(t=>t.artist==='なとり'&&t.title===title);
+    assert.ok(song&&c.hasTiming(song),title);
+    assert.equal(index[c.verifiedAudio(song)].studio,true);
+  }
+});

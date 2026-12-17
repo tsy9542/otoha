@@ -47,7 +47,9 @@ export async function findRecording(titles,artists,region='TW',accept=()=>true,a
       if(!videoId.test(id||'')||!matched(artistsSet,artist)||!title||knownVersion.test(title))continue;
       // A localized title may follow the original. An arbitrary middle
       // fragment (e.g. "replica" in another song name) is never enough.
-      if(![title,title.split(/\s+[-–]\s+/)[0]].some(t=>matched(titlesSet,t)))continue;
+      const parts=title.split(/\s+[-–]\s+/);
+      const compound=parts.some((_,i)=>i>0&&matched(titlesSet,parts.slice(0,i).join(' '))&&matched(titlesSet,parts.slice(i).join(' ')));
+      if(!compound&&!matched(titlesSet,title)&&!matched(titlesSet,parts[0]))continue;
       const endpoint=row.overlay?.musicItemThumbnailOverlayRenderer?.content?.musicPlayButtonRenderer?.playNavigationEndpoint;
       const type=endpoint?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType||
         endpoint?.watchEndpoint?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType;
@@ -85,10 +87,10 @@ export async function lyricCandidates(titles,artists) {
   return [...new Map(rows.filter(r=>Number.isInteger(r?.id)).map(r=>[r.id,r])).values()];
 }
 const releaseName = album => normalize(String(album||'').replace(/\s+[-–—]\s+(?:Single|EP)$/i,''));
-export async function recordingRecord(info,titles,artists) {
+export async function recordingRecord(info,titles,artists,candidates) {
   if(!info.studio||!info.album||!matched(names(artists),info.artist))return null;
   const allowedTitles=names([info.title,...titles]),allowedArtists=names([info.artist,...artists]);
-  const rows=await lyricCandidates([info.title,...titles],[info.artist,...artists]);
+  const rows=candidates??await lyricCandidates([info.title,...titles],[info.artist,...artists]);
   // Album name is a preference, not a requirement: distributors localize it
   // (Theater vs 劇場, The Abyss vs 深海), so exact equality rejects correct
   // records. Title, artist, duration and text consistency carry the match;
