@@ -3,7 +3,7 @@ import {readBounded} from './upstream.mjs';
 
 const err=(status,error)=>Response.json({error},{status});
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
-const validKey=(a,m)=>Object.hasOwn(pool,a)&&['picture','listen'].includes(m);
+const validKey=(a,m)=>Object.hasOwn(pool,a)&&m==='clip';
 const TTL=15*60*1000, QUESTIONS=5, LIMIT=15000;
 
 export async function gameAPI(request,env){
@@ -16,7 +16,7 @@ export async function gameAPI(request,env){
     if(!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type')||''))return err(415,'expected JSON');
     try{data=JSON.parse(new TextDecoder().decode(await readBounded(request.body,512)))}
     catch{return err(400,'invalid body')}
-    const fields={start:['player'],replace:['token','round'],reveal:['token','round'],answer:['token','round','choice']};
+    const fields={start:['player','ids'],reveal:['token','round'],answer:['token','round','choice']};
     if(!data||!Object.hasOwn(fields,data.action)||typeof data.action!=='string')return err(400,'invalid action');
     const keys=['action',...fields[data.action]];
     if(Object.keys(data).length!==keys.length||!keys.every(k=>Object.hasOwn(data,k)))return err(400,'invalid fields');
@@ -24,6 +24,8 @@ export async function gameAPI(request,env){
     if(data.action!=='start'&&(!Number.isInteger(data.round)||data.round<0||data.round>=QUESTIONS))return err(400,'invalid round');
     if(data.action==='answer'&&(!Number.isInteger(data.choice)||data.choice< -1||data.choice>3))return err(400,'invalid choice');
     if(data.action==='start'){
+      if(!Array.isArray(data.ids)||data.ids.length!==QUESTIONS||new Set(data.ids).size!==QUESTIONS||
+        !data.ids.every(id=>typeof id==='string'&&pool[artist].songs.includes(id)))return err(400,'invalid challenge');
       // Derive an unlinkable key per board. Never persist the device secret or an IP.
       const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(artist+'/'+mode+'/'+data.player));
       data.player=Array.from(new Uint8Array(bytes).slice(0,16),v=>v.toString(16).padStart(2,'0')).join('');
@@ -47,7 +49,7 @@ const order={total:'hits DESC, total ASC, fastest ASC, stamp ASC',speed:'fastest
 const invalid=()=>err(409,'round expired or already used');
 
 // All requests on one board use a single synchronous transaction.
-// No user-entered names, elapsed times, song IDs or score totals are accepted.
+// Accept five validated catalog IDs. The server orders them and scores each answer.
 export class SongBoard{
   constructor(ctx){
     this.ctx=ctx;
@@ -77,14 +79,13 @@ export class SongBoard{
     return result;
   }
   run(data,now){
-    const {action,artist,mode}=data;
+    const {action}=data;
     if(action==='board')return Response.json(this.board());
-    const entries=pool[artist];
     if(action==='start'){
       this.sql.exec('DELETE FROM sessions WHERE expires<=?',now);
       if([...this.sql.exec('SELECT COUNT(*) AS n FROM sessions')][0].n>=512)return err(429,'busy');
       const token=crypto.randomUUID();
-      const candidates=mode==='picture'?entries.visual:entries.songs;
+      const candidates=data.ids;
       const questions=mix(candidates).slice(0,QUESTIONS).map(song=>({
         song, options:mix([song,...mix(candidates.filter(t=>t!==song)).slice(0,3)])
       }));
@@ -98,21 +99,8 @@ export class SongBoard{
     if(s.round!==data.round)return invalid();
     const current=s.questions[s.round];
     const save=()=>this.sql.exec('UPDATE sessions SET state=? WHERE token=?',JSON.stringify(s),data.token);
-    if(action==='replace'){
-      // A blocked embed can only be replaced before the choices are available.
-      const removed=s.removed||[];
-      if(mode!=='listen'||s.started||removed.length>=3)return invalid();
-      const skip=new Set([...removed,...s.questions.map(q=>q.song)]);
-      const [song]=mix(entries.songs.filter(id=>!skip.has(id)));
-      if(!song)return invalid();
-      s.removed=[...removed,current.song];
-      s.questions[s.round]={song,options:mix([song,...mix(entries.songs.filter(t=>t!==song)).slice(0,3)])};
-      s.ready=now;
-      save();
-      return Response.json({song});
-    }
     if(action==='reveal'){
-      if(s.started||mode==='listen'&&now-s.ready<4500)return invalid();
+      if(s.started||now-s.ready<5000)return invalid();
       s.started=now;
       save();
       return Response.json({options:current.options});
