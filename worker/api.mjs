@@ -1,3 +1,4 @@
+import {gameAPI} from './game.mjs';
 import { readRepairs } from './repair.mjs';
 import { readPlaylistPage } from './playlist.mjs';
 import { songLookup, lyricRecord } from './song.mjs';
@@ -7,6 +8,8 @@ import { readBounded } from './upstream.mjs';
 import { secureResponse } from './security.mjs';
 
 const routes=new Map([
+  ['/api/games/board',{method:'GET',handler:gameAPI}],
+  ['/api/games/play',{method:'POST',handler:gameAPI}],
   ['/api/repairs',{method:'GET',handler:readRepairs}],
   ['/api/playlist',{method:'POST',handler:readPlaylistPage}],
   ['/api/song',{method:'GET',handler:songLookup}],
@@ -88,6 +91,11 @@ export async function handleAPI(request,env={},client='local',context) {
     const origin=request.headers.get('origin');
     if(origin&&origin!==url.origin)return respond(reply(403,'Cross-origin request rejected'));
     if(!await limit(env,client))return respond(rateError());
+    if(route.handler===gameAPI){
+      if(url.search.length>90)return respond(reply(400,'Invalid board'));
+      if(!await limit(env,'games',true))return respond(rateError());
+      return respond(await gameAPI(request,env));
+    }
     if(url.pathname==='/api/repairs')return respond(url.search?reply(400,'Invalid query'):await readRepairs(env));
     if(url.pathname==='/api/playlist'){
       if(!await limit(env,client,false,true))return respond(rateError());

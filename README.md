@@ -12,6 +12,7 @@
 | 練唱 | 觀看 MV 或聆聽官方音源，點選歌詞跳轉、單句循環、自動捲動 |
 | 精讀 | 切換羅馬拼音與繁中翻譯，依 JLPT 等級辨識詞彙，查看原形、活用及文法 |
 | 複習 | 收藏歌曲、寫下句意、匯入並更新公開 YouTube 歌單 |
+| 音樂遊戲 | 挑戰看圖或聽歌匿名榜，兩兩比較排出自己的愛曲榜 |
 | 認識日本 | 從地圖探索地方方言、文化背景與用法 |
 
 ## 系統架構
@@ -26,6 +27,7 @@ flowchart TB
     UI -->|"載入"| Assets["Cloudflare 靜態資源"]
     UI -->|"查詢"| API["Worker · HTTP API"]
     Cron["Cron Trigger"] --> Job["Worker · 來源檢查"]
+    API -->|"匿名猜歌"| Games[("Durable Objects · 分榜與比賽進度")]
     API --> Catalog["Apple 曲庫與歌ネット"]
     API --> Music["YouTube 與 LRCLIB"]
     Job --> Music
@@ -168,6 +170,17 @@ flowchart TD
 | `queued`、`cooldownUntil` | 等待重試筆數與冷卻期限。若時間長期沒有前進，先比對期限，再檢查 Cloudflare 觸發器、KV 綁定及執行紀錄。 |
 | `updates` | 可套用的動態配對。原有來源都健康時，這個陣列可以是空的。 |
 
+## 音樂遊戲
+
+[猜歌挑戰](https://otoha-jpop-studio.tsy9542.workers.dev/#games)可從歌手專頁進入，也可在遊戲內搜尋歌手。每局五題，每題有四個選項。看圖模式先載入影片縮圖，閉眼聽歌模式則使用可見的 YouTube 播放器，聽完五秒才顯示選項。部分封面和播放器會顯示歌名，適合朋友間趣味挑戰。
+
+- 匿名榜依歌手和玩法分開。伺服器發出選項後開始計時，收到答案時停止。15 秒作答，另留 1.5 秒網路緩衝。答錯或逾時加計 16.5 秒。五題總榜先比答對題數，再比總時間。單曲最快榜只計算答對的單題。
+- 每題只能揭曉和作答一次。聽歌時遇到受限音源，會先嘗試同曲備援，未出現選項前每局最多能換三首。伺服器不採用玩家上傳的成績。網路延遲會影響秒數，匿名機制也無法驗證玩家有沒有看畫面。
+- 自己練習只在瀏覽器儲存成績。匿名挑戰使用瀏覽器產生的隨機識別碼。伺服器依歌手與模式分別雜湊，只公開六碼代號、成績與最快曲目。未完賽的資料 15 分鐘到期。每榜保留前 30 名，顯示前 10 名，每個代號各取最佳紀錄。
+- [愛曲對決](https://otoha-jpop-studio.tsy9542.workers.dev/#games/duel/natori)採合併排序（Merge Sort）。每次選擇決定兩個有序歌單中哪一首優先，直到全部歌曲排好。選 2 至 32 首，可以撤銷、接續或複製結果。偏好、對決進度與榜單留在同一台裝置。
+
+本機執行 `npm start` 可用練習與對決功能。要開啟本機匿名榜，使用 `npx wrangler dev --local`。更新曲庫後，於專案根目錄執行 `node scripts/build-game-pool.mjs`，核對並提交 `worker/game-pool.json`。題庫只包含歌曲識別碼。
+
 ## 個人歌單與學習資料
 
 **個人歌單的更新由瀏覽器觸發。** 開啟已匯入的歌單時，若距離上次檢查超過 10 分鐘，頁面會嘗試同步。也可以手動按「立即同步」。全站曲庫排程不會巡查個人歌單。
@@ -183,6 +196,7 @@ flowchart TD
 | GitHub 與靜態資源 | 內建曲庫、別名、詞典及來源對照，隨程式版本發布。 |
 | 瀏覽器本機儲存（localStorage） | 收藏、筆記、歌單、翻譯快取與部分已驗證的逐句文字和時間。逐句快取最多 24 個版本，有效期七天。清除網站資料會移除本機學習紀錄。 |
 | Worker 共用快取 | 公開曲庫及影片搜尋結果最多保留兩分鐘。歌詞內容、歌單和筆記不進入這層快取。 |
+| Durable Objects | `GAME_BOARDS` 依歌手與模式保存匿名榜及短期挑戰進度。 |
 | Workers KV | `REPAIR_STATE` 保存輪巡進度、重試佇列、計數、音源和歌詞識別資料。這裡不保存歌詞全文或個人學習資料。 |
 
 羅馬拼音由瀏覽器在本機分析。翻譯先使用已知譯文和快取，再嘗試相容瀏覽器的裝置翻譯（On-device translation）。若使用 MyMemory 線上備援，待翻譯文字會送往該服務，並受其額度限制。專案不需要付費大型語言模型（LLM）金鑰。
@@ -193,6 +207,8 @@ flowchart TD
 
 | 方法與路徑 | 主要輸入 | 回傳資料 |
 | --- | --- | --- |
+| `GET /api/games/board` | 歌手與玩法 | 五題總榜、單曲最快榜 |
+| `POST /api/games/play` | 開局、換歌、顯示選項、提交選項 | [伺服器核算結果](worker/game.mjs) |
 | [`GET /api/apple`](worker/apple.mjs) | `operation=search` 搭配 `term`，或 `operation=lookup` 搭配 `id` | 日本區歌曲、專輯、歌手或音樂影片資料 |
 | [`GET /api/music-sources`](worker/music-sources.mjs) | `mode=video` 或 `lyrics`，附上 `title`、`artist` | 候選影片，或 LRCLIB 紀錄與歌ネット原站連結 |
 | [`GET /api/song`](worker/song.mjs) | `mode=video` 搭配影片 `id`，或 `mode=recording` 搭配 `title`、`artist` | 播放版本、相符歌詞與可用字幕時間 |
@@ -241,7 +257,7 @@ npm run check:deploy
 
 1. 在 Workers & Pages 連接 GitHub 儲存庫，選擇 `main` 分支，以儲存庫根目錄為專案根目錄。
 2. 將建置指令設為 `npm test`，部署指令設為 `npm run deploy`。若已在本機登入 Cloudflare，也可以在通過上述檢查後手動執行 `npm run deploy`。
-3. 確認 [wrangler.toml](wrangler.toml) 的靜態資源、限流器、排程與 `REPAIR_STATE` 綁定。首次部署需具備建立 KV 命名空間的權限。不同環境應分開使用命名空間。
+3. 確認 [wrangler.toml](wrangler.toml) 的靜態資源、限流器、排程與 `REPAIR_STATE` 綁定。首次部署需具備建立 KV 命名空間和 SQLite Durable Object 類別的權限。不同環境應分開使用命名空間。
 4. 開啟網站測試搜尋與跟唱，並檢查排程狀態的 `lastRun` 和 `attempts` 是否持續更新。部署前請確認帳戶方案、用量警示與 [Workers 資源限制](https://developers.cloudflare.com/workers/platform/limits/)。
 
 ## 授權與第三方服務

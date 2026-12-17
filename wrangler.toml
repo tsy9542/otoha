@@ -37,3 +37,12 @@ binding = "REPAIR_STATE"
 
 [triggers]
 crons = ["*/3 * * * *"]
+
+# Each artist and quiz mode has an independent, bounded scoreboard.
+[[durable_objects.bindings]]
+name = "GAME_BOARDS"
+class_name = "SongBoard"
+
+[[migrations]]
+tag = "song-board-v1"
+new_sqlite_classes = ["SongBoard"]

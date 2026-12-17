@@ -12,3 +12,5 @@ export default {
     return secureResponse(await env.ASSETS.fetch(request),pathname);
   }
 };
+
+export { SongBoard } from './game.mjs';
