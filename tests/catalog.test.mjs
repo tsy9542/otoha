@@ -65,3 +65,21 @@ test('a fragment of a different title cannot claim a recording',async t=>{
   assert.equal(await findRecording(['replica'],['Vaundy']),null);
   assert.equal(calls,1);
 });
+test('stalled seek reloads the same upload once and preserves the selected line',()=>{
+  const c=client();
+  const page=vm.runInContext('Object.create(SingPage.prototype)',c);
+  let now=100,clock=25,seekCalls=0,reloads=0,message='';
+  c.performance={now:()=>now};c.navigator={onLine:true};c.external=url=>url;
+  Object.assign(page,{id:'KMdTrqzEI0I',ready:true,timed:true,loop:-1,current:0,offset:0,
+    lines:[{t:25},{t:112.96},{t:120}],sheet:{gaps:[]},controls(){},msg(){},highlight(i){this.current=i},
+    el:()=>({insertAdjacentHTML:(_,html)=>{message=html}}),
+    yt:{getCurrentTime:()=>clock,seekTo:()=>seekCalls++,playVideo(){},loadVideoById(data){
+      assert.equal(data.videoId,page.id);assert.equal(data.startSeconds,112.96);reloads++;
+    }}});
+  page.seek(1);now+=3000;page.tick();now+=4000;page.tick();now+=8100;page.tick();
+  assert.equal(seekCalls,2);assert.equal(reloads,1);assert.equal(page.pendingSeek,null);
+  assert.match(message,/KMdTrqzEI0I&t=112s/);
+  page.seek(1);clock=113;now+=550;page.tick();clock=113.3;now+=300;page.tick();
+  assert.equal(page.pendingSeek,null);assert.equal(page.current,1);
+  assert.equal(reloads,1);
+});

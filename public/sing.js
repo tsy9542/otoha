@@ -116,7 +116,7 @@ class SingPage{
       const excluded=new Set([this.id,this.audioBackup].filter(Boolean));
       this.alternatives=()=> (!this.id?addStorefrontAlias(this.s).catch(()=>{}):Promise.resolve()).then(()=>findPlayableVersions(this.s,excluded));
     }
-    if(!hasTiming(this.s)&&!this.file&&!overrides.has(this.s.id)&&!versionSensitive(this.s)&&this.s.artist&&this.s.title){
+    if(!window.MV_LYRIC_PAIRS?.[this.audioBackup]&&!this.file&&!overrides.has(this.s.id)&&!versionSensitive(this.s)&&this.s.artist&&this.s.title){
       const checkId=this.s.id.startsWith('yt-')?this.id:'';
       const alias=addStorefrontAlias(this.s).catch(()=>{});
       this.recordingTask=Promise.race([alias,new Promise(resolve=>setTimeout(resolve,1100))])
@@ -347,9 +347,18 @@ class SingPage{
             // ready iframe and validate its live clock on the first play.
             done(true);this.msg('');
           },
+          onAutoplayBlocked:()=>{
+            if(!current())return;
+            this.pendingSeek=null;
+            this.msg('請在 YouTube 播放器按下播放，再選擇歌詞。');
+          },
           onStateChange:async e=>{
             if(!current())return;
             this.playing=e.data===1;
+            if(e.data===2&&this.pendingSeek&&performance.now()-this.pendingSeek.at>600){
+              // An explicit pause takes priority over an outstanding seek.
+              this.pendingSeek=null;this.msg('');
+            }
             if(this.playing&&!checkedClock){
               const player=e.target;
               for(let i=0;i<6&&(!player.getVideoData?.()?.video_id||!(player.getDuration?.()>0));i++){
@@ -511,18 +520,47 @@ class SingPage{
   seek(i){
     if(i<0||i>=this.lines.length)return;if(this.loop>=0)this.loop=i;
     if(!this.ready||!this.timed)return;
-    this.pendingSeek={i,target:this.lines[i].t+this.offset,at:performance.now(),retried:false};
+    this.msg('');
+    this.pendingSeek={i,target:this.lines[i].t+this.offset,at:performance.now(),phase:0,video:this.id};
     this.playAt(this.pendingSeek.target);
+  }
+  seekFallback(pending){
+    this.pendingSeek=null;this.loop=-1;this.controls();
+    this.msg('播放器未能跳到指定位置。');
+    if(!this.media&&pending.video===this.id&&/^[\w-]{11}$/.test(this.id)){
+      const url=new URL('https://www.youtube.com/watch');
+      url.search=new URLSearchParams({v:this.id,t:Math.max(0,Math.floor(pending.target))+'s'});
+      this.el('#mediaMsg').insertAdjacentHTML('beforeend',' '+external(url.href,'在 YouTube 從第 '+(pending.i+1)+' 句播放'));
+    }
   }
   tick(){
     if(this.closed||!this.ready||!this.timed||performance.now()<this.lock)return;
     const t=this.clock(),pending=this.pendingSeek;
     if(pending){
+      const elapsed=performance.now()-pending.at;
       const next=this.lines[pending.i+1]?.t??this.end??this.duration();
-      if(t>=pending.target&&t<Math.min(next,pending.target+1.8)){this.pendingSeek=null;this.msg('')}
-      else if(performance.now()-pending.at<1800)return;
-      else if(!pending.retried){pending.retried=true;pending.at=performance.now();this.playAt(pending.target);return}
-      else{this.pendingSeek=null;this.loop=-1;this.msg('播放器未能跳到這一句，請再點一次。');this.controls()}
+      const inRange=t>=pending.target-0.12&&t<Math.min(next,pending.target+1.8);
+      // seekTo may echo the target while the embedded player is still buffering.
+      // Wait for the playback clock to advance before accepting the jump.
+      if(inRange&&pending.observed==null)pending.observed=t;
+      const moving=pending.observed!=null&&t>pending.observed+0.04&&t<=pending.target+elapsed/1000*2+1;
+      if(moving||this.media&&inRange){
+        this.pendingSeek=null;this.msg('');
+      }else if(elapsed<(pending.phase===0?2600:pending.phase===1?3800:8000)){
+        if(inRange&&this.current!==pending.i)this.highlight(pending.i);
+        return;
+      }else if(pending.phase===0){
+        pending.phase=1;pending.at=performance.now();pending.observed=null;
+        this.playAt(pending.target);return;
+      }else if(pending.phase===1&&this.yt?.loadVideoById&&pending.video===this.id&&
+               navigator.onLine!==false&&this.yt.getPlayerState?.()!==2){
+        pending.phase=2;pending.at=performance.now();pending.observed=null;
+        this.msg('正在重新連線到這一句…');
+        try{
+          this.yt.loadVideoById({videoId:this.id,startSeconds:pending.target});
+          return;
+        }catch{this.seekFallback(pending);return}
+      }else{this.seekFallback(pending);return}
     }
     if(this.loop>=0&&(this.media?!this.media.paused:this.playing)){
       const next=this.lines.find((x,i)=>i>this.loop&&x.t>this.lines[this.loop].t);
