@@ -30,7 +30,7 @@ export async function inspectVideo(id,region='TW') {
   const track=data.captions?.playerCaptionsTracklistRenderer?.captionTracks?.find(t=>/^ja(?:-|$)/i.test(t.languageCode)&&t.kind!=='asr'&&!t.vssId?.startsWith('a.'));
   return {id,seconds:Number(video.lengthSeconds),title:video.title,artist,album,studio,channelId:video.channelId,embed:data.playabilityStatus.playableInEmbed!==false,caption:track?.baseUrl||''};
 }
-export async function findRecording(titles,artists,region='TW') {
+export async function findRecording(titles,artists,region='TW',accept=()=>true,albumTracksOnly=false) {
   if(!titles.length||!artists.length||knownVersion.test(titles[0]))return null;
   const query=titles[0]+' '+artists[0];
   const response=await upstream('https://music.youtube.com/youtubei/v1/search?prettyPrint=false',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
@@ -56,12 +56,14 @@ export async function findRecording(titles,artists,region='TW') {
       const clock=cols[1].at(-1)?.text||'';
       if(type==='MUSIC_VIDEO_TYPE_ATV'&&endpoint?.watchEndpoint?.videoId===id&&/^UC[\w-]{22}$/.test(channelId)&&album&&/^\d+:[0-5]\d$/.test(clock)){
         const seconds=clock.split(':').reduce((n,v)=>n*60+Number(v),0);
-        return {id,title,artist,album,seconds,channelId,studio:true,embed:true};
+        const candidate={id,title,artist,album,seconds,channelId,studio:true,embed:true};
+        if(accept(candidate))return candidate;
+        continue;
       }
-      if(++checked>3)continue;
+      if(albumTracksOnly||++checked>3)continue;
       const info=await inspectVideo(id,region).catch(()=>null);
       if(!info)continue;
-      if(info.studio&&info.embed&&matched(artistsSet,info.artist)&&!knownVersion.test(info.title)&&
+      if(accept(info)&&info.studio&&info.embed&&matched(artistsSet,info.artist)&&!knownVersion.test(info.title)&&
           [title,...title.split(/\s+[-–]\s+/),...titles].some(t=>normalize(t)===normalize(info.title)))return info;
     }
   }
@@ -77,6 +79,7 @@ export async function lyricCandidates(titles,artists) {
   ]);
   const results=await Promise.allSettled(queries.map(async params=>
     (await upstream('https://lrclib.net/api/search?'+new URLSearchParams(params))).json()));
+  if(results.every(r=>r.status==="rejected")&&results.some(r=>/429/.test(r.reason?.message)))throw Error("Lyrics HTTP 429");
   if(results.every(r=>r.status==='rejected'))throw Error('Lyrics service unavailable');
   const rows=results.flatMap(r=>r.status==='fulfilled'&&Array.isArray(r.value)?r.value:[]);
   return [...new Map(rows.filter(r=>Number.isInteger(r?.id)).map(r=>[r.id,r])).values()];

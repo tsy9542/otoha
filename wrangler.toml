@@ -30,3 +30,10 @@ namespace_id = "954203"
 [ratelimits.simple]
 limit = 180
 period = 60
+
+# Wrangler auto-provisions the metadata namespace on first deploy.
+[[kv_namespaces]]
+binding = "REPAIR_STATE"
+
+[triggers]
+crons = ["*/3 * * * *"]
