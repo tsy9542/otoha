@@ -3,7 +3,7 @@ const regionNames={TW:'台灣',JP:'日本',KR:'韓國',SG:'新加坡',US:'美國
 const timeZones={TW:'Asia/Taipei',JP:'Asia/Tokyo',KR:'Asia/Seoul',SG:'Asia/Singapore',MX:'America/Mexico_City',CA:'America/Toronto',GB:'Europe/London',FR:'Europe/Paris',NL:'Europe/Amsterdam'};
 const regionName=code=>regionNames[code]||new Intl.DisplayNames(['zh-TW'],{type:'region'}).of(code);
 let gigRegion=read('gig-region','all'),gigLimit=8,localeMessage='';
-function allJPTracks(){const seen=new Set();return [...catalog,...videoTracks].filter(s=>{const key=s.video||s.artist+'|'+s.title;if(seen.has(key))return false;seen.add(key);return true})}
+function allJPTracks(){const seen=new Set();return [...catalog,...videoTracks,...indexedTracks].filter(s=>{const key=s.video||s.artist+'|'+s.title;if(seen.has(key))return false;seen.add(key);return true})}
 function artistTile(a){
  return `<a class="artist-tile artist-profile-link" href="#artists/${a.id}"><span>${ic('disc',25)}</span><div><strong lang="ja">${esc(a.name)}</strong><small>${esc(a.latin)}</small></div></a>`;
 }
@@ -51,10 +51,10 @@ function artistPage(id){
  const a=artistData.find(a=>a.id===id)||artistOf(directName);
  if(a)id=a.id;
  if(!a){if(!id||id.startsWith('search/'))artistDirectory(id.slice(7));else onlineArtistPage(id);return;}
- const songs=allJPTracks().filter(s=>artistOf(s.artist)?.id===id).sort((s,t)=>(t.video===a.song.video)-(s.video===a.song.video));
+ const songs=allJPTracks().filter(s=>artistOf(s.artist)?.id===id).sort((s,t)=>(t.video===a.song.video)-(s.video===a.song.video)||Number(hasTiming(t))-Number(hasTiming(s)));
  main.innerHTML=`<div class="wrap page">${crumb('#artists','全部歌手')}${artistSearchBox()}<section class="artist-intro"><div class="artist-image"><img src="${artistCover(a)}" alt="${esc(a.song.title)} 官方影片縮圖"></div><div><span class="eyebrow">${esc(a.latin)}</span><h1 class="page-title" lang="ja">${esc(a.name)}</h1><p>${esc(a.bio)}</p><div class="artist-citations">${a.sources.map(([l,u])=>external(u,l)).join('')}</div></div></section>
  <div class="fan-panel panel">${resourceGroups(a)}</div>
- <div class="section-head"><h2>用${esc(a.name)}的歌學日文</h2><a class="text-btn" href="${queryHref(a.name)}">搜尋更多歌曲</a></div><div class="search-list" id="artistSongList">${songs.map(resultRow).join('')}</div>${recommendations(a)}${window.OTOHA_LIVE_LINKS[id]?gigPanel(id):''}</div>`;
+ <div class="section-head"><h2>用${esc(a.name)}的歌學日文</h2><a class="text-btn" href="${queryHref(a.name)}">搜尋更多歌曲</a></div>${syncFilter()}<div class="search-list" id="artistSongList">${songs.map(resultRow).join('')}</div><p class="sync-empty">目前沒有已配對的曲目。</p>${recommendations(a)}${window.OTOHA_LIVE_LINKS[id]?gigPanel(id):''}</div>`;
  const list=document.querySelector('#artistSongList');
  searchApple(a.name).then(items=>{
    if(!list.isConnected)return;

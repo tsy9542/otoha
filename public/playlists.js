@@ -14,7 +14,7 @@ function parsePlaylistId(raw){
   }catch{return ''}
 }
 
-function playlistKnownSong(video){if(video==='8nT2FEUnx3Y')return getSong('work-387282');if(video==='5A3C-2dwgVQ')return getSong('work-347809');return [...catalog,...videoTracks].find(s=>s.video===video||verifiedAudio(s)===video)}
+function playlistKnownSong(video){if(video==='8nT2FEUnx3Y')return getSong('work-387282');if(video==='5A3C-2dwgVQ')return getSong('work-347809');return [...catalog,...videoTracks,...indexedTracks].find(s=>s.video===video||verifiedAudio(s)===video)}
 function playlistSong(item){return getSong(item.songId)||onlineSongs[item.songId]||item.song}
 function hydratePlaylistSongs(){for(const p of userPlaylists)for(const item of p.items||[])if(item.song&&!getSong(item.songId))onlineSongs[item.songId]=item.song}
 hydratePlaylistSongs();

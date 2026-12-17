@@ -105,7 +105,7 @@ export async function handleAPI(request,env={},client='local',context) {
     if(!await limit(env,'upstream',true))return respond(rateError());
     if(!key)return respond(await route.handler(request));
     // Only cache public catalogue / video metadata, never playlist or lyric payloads.
-    const response=await route.handler(request);
+    const response=await (url.pathname==='/api/apple'?appleCatalog(request,env):route.handler(request));
     const bytes=await readBounded(response.body,2*1024*1024);
     const item={bytes,status:response.status,headers:response.headers,until:Date.now()+120000};
     if(response.ok){

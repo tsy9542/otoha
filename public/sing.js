@@ -114,22 +114,22 @@ class SingPage{
     this.audioBackup=verifiedAudio(this.s);
     if(!this.file&&!overrides.has(this.s.id)){
       const excluded=new Set([this.id,this.audioBackup].filter(Boolean));
-      this.alternatives=(!this.id?addStorefrontAlias(this.s).catch(()=>{}):Promise.resolve()).then(()=>findPlayableVersions(this.s,excluded));
+      this.alternatives=()=> (!this.id?addStorefrontAlias(this.s).catch(()=>{}):Promise.resolve()).then(()=>findPlayableVersions(this.s,excluded));
     }
-    if(!window.MV_LYRIC_PAIRS?.[this.audioBackup]&&!this.file&&!overrides.has(this.s.id)&&!versionSensitive(this.s)&&this.s.artist&&this.s.title){
+    if(!hasTiming(this.s)&&!this.file&&!overrides.has(this.s.id)&&!versionSensitive(this.s)&&this.s.artist&&this.s.title){
       const checkId=this.s.id.startsWith('yt-')?this.id:'';
       const alias=addStorefrontAlias(this.s).catch(()=>{});
       this.recordingTask=Promise.race([alias,new Promise(resolve=>setTimeout(resolve,1100))])
         .then(()=>this.closed?null:requestSyncJSON(songSourceQuery(this.s,checkId,'recording'),14000)).catch(()=>null);
     }
-    if(!this.id||(!this.s.video&&this.id===this.s.audioVideo&&!overrides.has(this.s.id))){
+    if(!this.id){
       const discovery=resolveVideo(this.s);
       const video=await Promise.race([discovery,new Promise(resolve=>setTimeout(()=>resolve(this.id||''),this.id?1500:6500))]);
       if(this.closed)return;
       this.base=this.id=video;
     }
     this.primary=this.id;
-    if(!this.s.video&&(!this.primary||this.primary===this.s.audioVideo)){
+    if(!this.s.video&&(!this.primary||this.primary===this.s.audioVideo)&&!this.file&&!overrides.has(this.s.id)){
       const primary=this.primary;
       resolveVideo(this.s).then(video=>{
         if(this.closed||!video||video===primary||this.s.video!==video)return;
@@ -143,7 +143,8 @@ class SingPage{
     if(this.primary&&this.audioBackup&&this.primary!==this.audioBackup&&window.MV_LYRIC_PAIRS?.[this.audioBackup]&&
        !window.MV_LYRIC_PAIRS?.[this.primary]&&!window.OTOHA_CUE_PROFILES?.[this.primary]&&
        !overrides.has(this.s.id)&&!this.file&&!this.s.preferMV){
-      const prepared=await this.firstCheck?.task;
+      // A slow MV lookup must not block an already matched studio version.
+      const prepared=await Promise.race([this.firstCheck?.task,new Promise(ok=>setTimeout(ok,3200))]);
       if(this.closed)return;
       if(!prepared?.sheet){
         this.videos=[this.audioBackup,this.primary];this.autoAudioTried=true;this.restoreMVIfUntimed=true;
@@ -210,7 +211,7 @@ class SingPage{
   async queueAlternatives(attempt){
     if(!this.alternatives)return;
     const lookup=this.alternatives;this.alternatives=null;
-    let candidates=await lookup;
+    let candidates=await lookup();
     if(this.closed||attempt!==this.attempt)return;
     if(!candidates.length&&this.s.id.startsWith('apple-')&&this.triedVideos.size){
       await addStorefrontAlias(this.s).catch(()=>{});
@@ -391,13 +392,14 @@ class SingPage{
     const s=this.s,own=imported[s.id]?.text;
     if(own&&!preferOnline.has(s.id))return {...parseLyricSheet(own),own:true};
     if(onlineLines[s.id])return onlineLines[s.id];
-    const pinned=window.MV_LYRIC_PAIRS?.[this.base]||window.MV_LYRIC_PAIRS?.[verifiedAudio(s)];
-    if(pinned){
+    const pairs=window.MV_LYRIC_PAIRS||{};
+    for(const pinned of new Set([pairs[this.base],pairs[verifiedAudio(s)]])){
+      if(!pinned)continue;
       try{
         const data=await syncJSON('https://lrclib.net/api/get/'+pinned.record,4000);
         if(data.id===pinned.record&&data.trackName===pinned.title&&data.artistName===pinned.artist){
           const text=data.plainLyrics||data.syncedLyrics;
-          if(text){const sheet=readingSheet(data);sheet.url='https://lrclib.net/api/get/'+pinned.record;onlineLines[s.id]=sheet;return sheet}
+          if(text&&/[ぁ-ヿ]/.test(text)){const sheet=readingSheet(data);sheet.url='https://lrclib.net/api/get/'+pinned.record;onlineLines[s.id]=sheet;return sheet}
         }
       }catch{}
     }

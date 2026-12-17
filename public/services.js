@@ -1,7 +1,12 @@
 'use strict';
 const norm=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\s・･._,'’()（）【】\-]/g,'');
 const artistData=[...(window.ARTISTS_DATA||[]),...(window.MORE_ARTISTS||[])];
-function artistOf(name){return artistData.find(a=>[a.name,a.latin,...a.aliases].some(n=>norm(n)===norm(name)))}
+const byArtistName=new Map();
+for(const a of artistData)for(const n of [a.name,a.latin,...a.aliases]){
+  const k=norm(n);
+  if(k&&!byArtistName.has(k))byArtistName.set(k,a);
+}
+function artistOf(name){return byArtistName.get(norm(name))}
 const catalog=(()=>{const songs=[...(window.TRACKS||[]),...(window.DISCOVERY_TRACKS||[])];
   for(const a of artistData){if(!songs.some(s=>s.video===a.song.video)&&!(window.MV_CATALOG||[]).some(s=>s.video===a.song.video))songs.push({...a.song,artist:a.name,id:'featured-'+a.id,official:'https://www.youtube.com/watch?v='+a.song.video})}
   for(const item of window.NATORI_WORKS||[]){
@@ -32,9 +37,65 @@ const levels=['N5','N4','N3','N2','N1'];
 
 // Ignore retired song IDs in persisted browser data.
 const retiredIds=new Set(['haru','kissaten','kaigan','radio','ame','tegami']);
-const getSong=id=>retiredIds.has(id)?undefined:catalog.find(t=>t.id===id)||videoTracks.find(t=>t.id===id)||onlineSongs[id]||custom[id];
-const fields=s=>[s.title,s.artist,s.album,s.kana,...(s.aliases||[]),...(s.titleAliases||[]),...(s.artist==='藤井 風'||s.artist==='藤井風'?['藤井風','藤井风','fujii kaze','kazefujii']:[]),...(s.artist==='米津玄師'?['米津玄师','kenshi yonezu','yonezu kenshi']:[]),...(artistOf(s.artist)?.aliases||[]),artistOf(s.artist)?.latin];
-function localSearch(q){const parts=q.trim().split(/\s+/).map(norm).filter(Boolean),joined=norm(q);return [...catalog,...videoTracks].filter(s=>{const all=fields(s).map(norm);return all.some(f=>f.includes(joined))||parts.every(p=>all.some(f=>f.includes(p)))})}
+const getSong=id=>retiredIds.has(id)?undefined:catalog.find(t=>t.id===id)||videoTracks.find(t=>t.id===id)||indexedIds.get(id)||onlineSongs[id]||custom[id];
+const fields=s=>[s.title,s.artist,s.album,s.kana,...(s.artistAliases||[]),...(s.aliases||[]),...(s.titleAliases||[]),...(s.artist==='藤井 風'||s.artist==='藤井風'?['藤井風','藤井风','fujii kaze','kazefujii']:[]),...(s.artist==='米津玄師'?['米津玄师','kenshi yonezu','yonezu kenshi']:[]),...(artistOf(s.artist)?.aliases||[]),artistOf(s.artist)?.latin];
+// A track can have several store IDs. Preserve the best playback source when
+// adding album metadata, and resolve older bookmarks to the same song.
+const indexedIds=new Map(), byTitle=new Map(), indexedTracks=[];
+const songKey=(artist,title)=>(artistOf(artist)?.id||norm(artist))+'|'+norm(title);
+function registerTitles(song){
+  for(const t of [song.title,...(song.titleAliases||[])]){
+    if(!norm(t))continue;
+    const key=songKey(song.artist,t);
+    if(!byTitle.has(key))byTitle.set(key,song);
+  }
+}
+for(const song of [...catalog,...videoTracks])registerTitles(song);
+function hasTiming(song){
+  const audio=verifiedAudio(song);
+  return !![song.video,audio].some(id=>id&&(window.MV_LYRIC_PAIRS?.[id]||
+    window.OTOHA_CUE_PROFILES?.[id]||typeof nanProfiles!=='undefined'&&nanProfiles[id]));
+}
+function indexTracks(rows){
+  // Prefer rows with a vetted recording over other releases of the same song.
+  const audioMap=window.OTOHA_AUDIO_BY_SONG||{};
+  const score=r=>audioMap[r.id]?2:r.audioVideo?1:0;
+  for(const row of [...rows].sort((a,b)=>score(b)-score(a))){
+    if(!/^apple-\d+$/.test(row.id)||!row.title||!row.artist||indexedIds.has(row.id))continue;
+    const key=songKey(row.artist,row.title);
+    const known=byTitle.get(key);
+    const song=known||{...row,type:'track'};
+    const audio=audioMap[row.id]||row.audioVideo;
+    if(audio&&!song.audioVideo&&!audioMap[song.id]&&/^[\w-]{11}$/.test(audio))song.audioVideo=audio;
+    if(!song.video&&row.video)song.video=row.video;
+    if(!song.album&&row.album)song.album=row.album;
+    if(!song.duration&&row.duration)song.duration=row.duration;
+    if(row.album&&song.album!==row.album)song.aliases=[...new Set([...(song.aliases||[]),row.album])];
+    if(row.titleAliases)song.titleAliases=[...new Set([...(song.titleAliases||[]),...row.titleAliases])];
+    if(!known)indexedTracks.push(song);
+    indexedIds.set(row.id,song);
+    registerTitles(song);
+  }
+}
+let catalogLoad;
+function loadCatalog(){
+  if(!catalogLoad)catalogLoad=fetchJSON('/search-backup.json',4000)
+    .catch(()=>fetchJSON('/search-backup.json',3500,{cache:'reload'})).then(indexTracks)
+    .catch(()=>{catalogLoad=null});
+  return catalogLoad;
+}
+function localSearch(q){
+  const parts=q.trim().split(/\s+/).map(norm).filter(Boolean),joined=norm(q);
+  if(!parts.length)return [];
+  const exact=artistOf(q),seen=new Set();
+  return [...catalog,...videoTracks,...indexedTracks].filter(s=>{
+    if(seen.has(s.id))return false;
+    seen.add(s.id);
+    if(exact)return artistOf(s.artist)===exact;
+    const all=fields(s).map(norm);
+    return all.some(f=>f.includes(joined))||parts.every(p=>all.some(f=>f.includes(p)));
+  }).sort((a,b)=>Number(norm(b.title)===joined)-Number(norm(a.title)===joined)||Number(hasTiming(b))-Number(hasTiming(a)));
+}
 function vidOf(raw){try{const u=new URL(/^https?:\/\//i.test(raw)?raw:'https://'+raw),h=u.hostname.toLowerCase().replace(/^www\./,'');if(!['youtube.com','m.youtube.com','music.youtube.com','youtu.be','youtube-nocookie.com'].includes(h))return null;let id=h==='youtu.be'?u.pathname.split('/')[1]:u.searchParams.get('v')||(/^\/(?:embed|shorts|live)\/([^/]+)/.exec(u.pathname)||[])[1];return /^[a-zA-Z0-9_-]{11}$/.test(id||'')?id:''}catch{return null}}
 async function fetchJSON(url,timeout=6500,init={}){const ctrl=new AbortController(),t=setTimeout(()=>ctrl.abort(),timeout);try{const r=await fetch(url,{...init,signal:ctrl.signal});if(!r.ok){
   const error=Error('HTTP '+r.status);
@@ -80,7 +141,7 @@ function apple(path,params){
   req.finally(()=>appleInFlight.delete(key)).catch(()=>{});
   return req;
 }
-function mapApple(t){const equal=[...catalog,...videoTracks].find(s=>s.type==='track'&&([s.artist,...(s.artistAliases||[])].some(a=>norm(a)===norm(t.artistName))||(artistOf(s.artist)&&artistOf(s.artist)===artistOf(t.artistName)))&&[s.title,...(s.titleAliases||s.aliases||[])].some(k=>norm(k)===norm(t.trackName)));if(equal){if(!equal.album)equal.album=t.collectionName||'';if(!equal.artwork)equal.artwork=t.artworkUrl100||'';return equal;}const id='apple-'+t.trackId;return onlineSongs[id]={id,title:t.trackName,artwork:t.artworkUrl100||'',artist:t.artistName,artistId:t.artistId,album:t.collectionName||'',duration:Math.round((t.trackTimeMillis||0)/1000),official:t.trackViewUrl,type:'track'}}
+function mapApple(t){const equal=indexedIds.get('apple-'+t.trackId)||byTitle.get(songKey(t.artistName,t.trackName));if(equal){if(!equal.album)equal.album=t.collectionName||'';if(!equal.artwork)equal.artwork=t.artworkUrl100||'';return equal;}const id='apple-'+t.trackId;return onlineSongs[id]={id,title:t.trackName,artwork:t.artworkUrl100||'',artist:t.artistName,artistId:t.artistId,album:t.collectionName||'',duration:Math.round((t.trackTimeMillis||0)/1000),official:t.trackViewUrl,type:'track'}}
 async function searchAppleOnline(q){const profile=artistOf(q);q=profile?.name||q;
 const artistTracks=profile?findAppleArtists(q).then(async rows=>{
   const exact=rows.filter(r=>artistOf(r.artistName)?.id===profile.id);
@@ -197,18 +258,17 @@ async function translateLine(sentence){
 }
 
 async function searchApple(q) {
-  let failure;
+  await loadCatalog();
+  const local=localSearch(q);
   try {
-    const hits = await searchAppleOnline(q);
-    if (hits.length) return hits;
-  } catch (error) { failure = error; }
-  const backup = await fetchJSON('/search-backup.json', 4000);
-  const hits = backup.filter(song => fields(song).some(field => norm(field).includes(norm(q))));
-  const unique = new Map();
-  for (const song of hits) {
-    onlineSongs[song.id] = song;
-    unique.set(norm(song.artist) + '|' + norm(song.title), song);
+    const merged=new Map();
+    for(const s of [...local,...await searchAppleOnline(q)]){
+      const key=songKey(s.artist,s.title);
+      if(!merged.has(key))merged.set(key,s);
+    }
+    return [...merged.values()];
+  } catch (error) {
+    if(!local.length)throw error;
+    return local;
   }
-  if (!unique.size && failure) throw failure;
-  return [...unique.values()];
 }

@@ -14,7 +14,7 @@
   function verifiedRecord(record,reference,seconds){
     if(record?.instrumental||!record?.syncedLyrics||!within(record.duration,seconds,2.5))return null;
     const sheet=parseLyricSheet(record.syncedLyrics);
-    if(!acceptable(sheet,reference,seconds))return null;
+    if(sheet.lines.length<3||!acceptable(sheet,reference,seconds))return null;
     if(record.plainLyrics&&normalize(record.plainLyrics)!==fullText(sheet.lines))return null;
     return {...sheet,verified:true,url:'https://lrclib.net/api/get/'+record.id};
   }

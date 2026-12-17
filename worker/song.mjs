@@ -37,14 +37,17 @@ export async function findRecording(titles,artists,region='TW') {
     context:{client:{clientName:'WEB_REMIX',clientVersion:'1.20241120.01.00',hl:'en',gl:region}},query,params:'EgWKAQIIAWoKEAkQChADEAQQBQ%3D%3D'
   })});
   const data=await response.json(), titlesSet=names(titles), artistsSet=names(artists);
+  let checked=0;
   const tabs=data.contents?.tabbedSearchResultsRenderer?.tabs||[];
   for(const tab of tabs)for(const section of tab.tabRenderer?.content?.sectionListRenderer?.contents||[]){
     for(const item of section.musicShelfRenderer?.contents||[]){
       const row=item.musicResponsiveListItemRenderer, id=row?.playlistItemData?.videoId;
-      const cols=row?.flexColumns?.map(c=>c.musicResponsiveListItemFlexColumnRenderer.text.runs)||[];
+      const cols=row?.flexColumns?.map(c=>c?.musicResponsiveListItemFlexColumnRenderer?.text?.runs||[])||[];
       const title=cols[0]?.[0]?.text,artist=cols[1]?.[0]?.text;
       if(!videoId.test(id||'')||!matched(artistsSet,artist)||!title||knownVersion.test(title))continue;
-      if(![title,...title.split(/\s+[-–]\s+/)].some(t=>matched(titlesSet,t)))continue;
+      // A localized title may follow the original. An arbitrary middle
+      // fragment (e.g. "replica" in another song name) is never enough.
+      if(![title,title.split(/\s+[-–]\s+/)[0]].some(t=>matched(titlesSet,t)))continue;
       const endpoint=row.overlay?.musicItemThumbnailOverlayRenderer?.content?.musicPlayButtonRenderer?.playNavigationEndpoint;
       const type=endpoint?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType||
         endpoint?.watchEndpoint?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType;
@@ -55,7 +58,9 @@ export async function findRecording(titles,artists,region='TW') {
         const seconds=clock.split(':').reduce((n,v)=>n*60+Number(v),0);
         return {id,title,artist,album,seconds,channelId,studio:true,embed:true};
       }
-      const info=await inspectVideo(id,region);
+      if(++checked>3)continue;
+      const info=await inspectVideo(id,region).catch(()=>null);
+      if(!info)continue;
       if(info.studio&&info.embed&&matched(artistsSet,info.artist)&&!knownVersion.test(info.title)&&
           [title,...title.split(/\s+[-–]\s+/),...titles].some(t=>normalize(t)===normalize(info.title)))return info;
     }
@@ -155,7 +160,8 @@ async function indexed(id,mode,titles,artists) {
   if(mode==='video')match=recordingIndex[id]&&[id,recordingIndex[id]];
   else if(!id){
     const ts=names(titles),as=names(artists);
-    match=Object.entries(recordingIndex).find(([,v])=>v.studio&&v.names.some(t=>matched(ts,t))&&v.artists.some(a=>matched(as,a)));
+    const hits=Object.entries(recordingIndex).filter(([,v])=>v.studio&&v.names.some(t=>matched(ts,t))&&v.artists.some(a=>matched(as,a)));
+    if(hits.length===1)match=hits[0];
   }
   if(!match)return null;
   const [videoId,p]=match,record=await (await upstream('https://lrclib.net/api/get/'+p.record)).json();
@@ -186,6 +192,11 @@ export async function songLookup(request) {
       }
     }
     if(mode==='recording'){
+      // Use the version index before doing network discovery. A stale
+      // record or an ambiguous result falls through to live lookup.
+      const pinned=await indexed(id,mode,titles,artists).catch(()=>null);
+      if(pinned?.record?.syncedLyrics&&pinned.record.plainLyrics)
+        return Response.json(pinned,{headers:{'Cache-Control':'private, max-age=300'}});
       const englishTitle=titles.find(t=>/^[\x20-\x7e]+$/.test(t)&&normalize(t)!==normalize(titles[0]));
       const englishArtist=artists.find(a=>/^[\x20-\x7e]+$/.test(a))||artists[0];
       const attempts=[findRecording(titles,artists)];

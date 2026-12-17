@@ -13,9 +13,14 @@ function artistByline(s){return [performerLink(s),esc(s.album||'')].filter(Boole
 function artistSearchBox(q=''){return `<form class="search-form artist-search" role="search" aria-label="搜尋歌手" data-artist-search>${ic('search',20)}<input name="artist" type="search" aria-label="歌手名稱、別名或歌曲" placeholder="搜尋歌手、別名或代表作" maxlength="120" required value="${esc(q)}"><button class="primary">搜尋歌手</button></form>`}
 function artistMatches(q){
   const key=artistSearchKey(q);
-  return artistData.filter(a=>[a.name,a.latin,...a.aliases,...allJPTracks().filter(s=>artistOf(s.artist)===a).map(s=>s.title)].some(x=>artistSearchKey(x).includes(key)));
+  if(!key)return artistData;
+  const performers=new Set(allJPTracks().filter(s=>[s.title,...(s.titleAliases||[])].some(t=>artistSearchKey(t).includes(key))).map(s=>artistOf(s.artist)));
+  return artistData.filter(a=>performers.has(a)||[a.name,a.latin,...a.aliases].some(x=>artistSearchKey(x).includes(key)));
 }
 const tasteGroups=[
+  ['從日常對話讀懂感情',['星野源','back number','西野カナ','優里','あたらよ','あいみょん','幾田りら']],
+  ['聽日語與英語的節奏變化',['宇多田ヒカル','milet','ONE OK ROCK','藤井風','椎名林檎']],
+  ['跟著樂團與吉他練唱',['レミオロメン','緑黄色社会','LiSA','YUI','川崎鷹也','キタニタツヤ','スピッツ']],
   ['從網路創作走向流行舞台',['キタニタツヤ','なとり','米津玄師','YOASOBI','Eve','tuki.','ヨルシカ','ずっと真夜中でいいのに。']],
   ['跟著鋼琴或吉他聽歌詞敘事',['藤井風','音田雅則','tuki.','あいみょん','Official髭男dism','ヨルシカ']],
   ['從動畫主題曲認識歌手',['キタニタツヤ','Aimer','米津玄師','YOASOBI','King Gnu','Official髭男dism','Eve']],

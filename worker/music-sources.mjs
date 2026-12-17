@@ -23,7 +23,9 @@ const runs = field => field?.runs?.map(x=>x.text).join('') || field?.simpleText 
 const has = (values,value) => values.some(x=>norm(x)===norm(value));
 function titleMatches(titles, value) {
   const cleaned=value.replace(/(?:【|\[|\(|（)\s*(?:official(?: music)? video|music video|lyric video|official audio|MV|ミュージックビデオ)\s*(?:】|\]|\)|）)/ig,'');
-  return [cleaned,...cleaned.split(/[「」『』／/（()）]|\s+[-−–—]\s+/)].some(t=>has(titles,t));
+  const parts=cleaned.split(/\s+[-−–—]\s+/);
+  const quoted=[...cleaned.matchAll(/[「『]([^」』]+)[」』]/g)].map(m=>m[1]);
+  return [cleaned,...quoted,parts[0],...(parts.length===2?[parts[1]]:[])].some(t=>has(titles,t));
 }
 async function videoSearch(url,titles,artists) {
   const region=(url.searchParams.get('region')||'TW').toUpperCase();
@@ -33,7 +35,7 @@ async function videoSearch(url,titles,artists) {
   const trustedChannels=new Set(Object.values(recordingIndex)
     .filter(record=>record.channelId&&record.artists?.some(artist=>has(artists,artist)))
     .map(record=>record.channelId));
-  const allowedChannels=list(url,'channel').filter(channel=>trustedChannels.has(channel));
+  const allowedChannels=trustedChannels;
   const searches=[...new Set(terms)].map(async search_query=>{
     const html=await get(youtube+'/results?'+new URLSearchParams({search_query,gl:region,hl:'zh-TW'}));
     const json=html.match(/var ytInitialData\s*=\s*(\{.*?\});\s*<\/script>/s)?.[1];
@@ -50,7 +52,7 @@ async function videoSearch(url,titles,artists) {
     const badge=row.ownerBadges?.some(b=>b.metadataBadgeRenderer?.style==='BADGE_STYLE_TYPE_VERIFIED_ARTIST');
     const credit=owner.replace(/\s*-\s*Topic$/i,'').split(/\s*[/／]\s*/);
     if(idPattern.test(row.videoId)&&!exclusions.includes(row.videoId)&&!versions.test(title)&&titleMatches(titles,title)&&
-       (allowedChannels.includes(channel)||badge&&credit.some(a=>has(artists,a)))) candidates.add(row.videoId);
+       (allowedChannels.has(channel)||badge&&credit.some(a=>has(artists,a)))) candidates.add(row.videoId);
   }
   const checked=await Promise.allSettled([...candidates].slice(0,4).map(async id=>{
     try {const info=await inspectVideo(id,region);return info.embed?{id,audio:info.studio}:null;}
