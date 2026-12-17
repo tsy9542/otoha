@@ -13,3 +13,30 @@ main{min-height:68vh}main:focus{outline:0}.home{padding-top:26px}.hero{position:
 .playlist-import{display:grid;grid-template-columns:minmax(250px,.8fr) minmax(360px,1.2fr);gap:clamp(24px,4vw,64px);align-items:start;background:#eef4f1;border-color:#c8d9d1}.playlist-import h2{font-size:clamp(23px,2.4vw,32px);margin:7px 0}.playlist-import .flow{color:#4c5d58;line-height:1.75}.playlist-form-row{display:flex;gap:9px;align-items:center}.playlist-form-row .field{min-width:0}.playlist-form-row .primary{white-space:nowrap}.playlist-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.playlist-card{display:grid;grid-template-columns:92px minmax(0,1fr) auto;align-items:center;gap:15px;border:1px solid var(--line);border-radius:13px;padding:10px;background:#fffefa}.playlist-card:hover{border-color:#8ba2c5;box-shadow:var(--shadow)}.playlist-card>svg{transform:rotate(180deg);color:#738093}.playlist-card strong,.playlist-card small{display:block}.playlist-card strong{font-size:18px;margin-bottom:5px}.playlist-card small{color:var(--muted);font-size:13px}.playlist-cover{width:92px;height:62px;border-radius:8px;overflow:hidden;background:#e7eeeb;display:grid;place-items:center;color:var(--blue)}.playlist-cover img{width:100%;height:100%;object-fit:cover}.playlist-head{display:flex;justify-content:space-between;align-items:end;gap:22px;border-bottom:1px solid var(--line);padding-bottom:20px;margin-bottom:14px}.playlist-head .page-title{margin-bottom:3px}.sync-message{min-height:24px;color:#405c52;font-size:14px;margin:9px 0}.playlist-songs{display:grid;gap:9px}.playlist-song{display:grid;grid-template-columns:110px minmax(0,1fr) auto;align-items:center;gap:15px;border:1px solid var(--line);border-radius:11px;padding:9px 12px;background:#fffefa}.playlist-song img{width:110px;height:68px;object-fit:cover;border-radius:7px}.playlist-song h3{font-size:18px}.playlist-song h3 a:hover{color:var(--blue)}.playlist-song p{font-size:14px;color:var(--muted)}.playlist-song-actions{display:flex;align-items:center;gap:8px}.playlist-song-actions .outline,.playlist-song-actions .softbtn{font-size:14px;min-height:36px;padding:7px 11px}.review-tag{font-size:13px;color:#8a6032;background:#f8ecd9;border-radius:6px;padding:4px 7px}.needs-review{background:#fbfaf5}.review-panel{border:1px solid #ddd9cc;border-radius:12px;padding:15px;background:#f7f6ef}.review-panel summary{cursor:pointer;font-weight:700;color:#46566a}.review-panel>p{margin:7px 0 12px}.review-panel .playlist-song{background:#fff}.review-panel .blocked{opacity:.72}.danger-zone{border-top:1px solid var(--line);margin-top:25px;padding-top:12px;text-align:right}.playlist-probe{position:fixed;left:-10px;bottom:-10px;width:1px;height:1px;opacity:.01;pointer-events:none;overflow:hidden}
 @media(max-width:900px){.playlist-import{grid-template-columns:1fr}.playlist-grid{grid-template-columns:1fr}.playlist-head{align-items:flex-start;flex-direction:column}.playlist-song{grid-template-columns:90px minmax(0,1fr)}.playlist-song img{width:90px;height:58px}.playlist-song-actions{grid-column:2;justify-self:start}}
 @media(max-width:560px){.playlist-import{padding:16px}.playlist-form-row{align-items:stretch;flex-direction:column}.playlist-form-row .primary{width:100%}.playlist-card{grid-template-columns:76px minmax(0,1fr) auto}.playlist-cover{width:76px;height:54px}.playlist-song{grid-template-columns:76px minmax(0,1fr);gap:10px;padding:8px}.playlist-song img{width:76px;height:51px}.playlist-head .actions{align-items:stretch;width:100%}.playlist-head .actions>*{flex:1}.nav a{font-size:13px;padding-inline:4px}.nav a svg{width:16px;height:16px}}
+
+/* Keep the map, artwork and text on common rows as song titles wrap. */
+@media (min-width: 781px) {
+  .home-grid { align-items: stretch; }
+  .home-grid > aside, .home-grid .sidecard, .home-grid .side-copy {
+    display: flex;
+    flex-direction: column;
+  }
+  .home-grid .sidecard, .home-grid .side-copy { flex: 1; }
+  .home-grid .side-copy { align-items: flex-start; justify-content: space-between; }
+  @supports (grid-template-rows: subgrid) {
+    .home-grid { grid-template-rows: auto auto auto; row-gap: 0; }
+    .home-grid > section, .home-grid > aside,
+    .home-feature, .home-feature .song-card, .home-grid .sidecard {
+      display: grid;
+      grid-template-rows: subgrid;
+      row-gap: 0;
+      min-width: 0;
+    }
+    .home-grid > section, .home-grid > aside { grid-row: 1 / -1; }
+    .home-feature, .home-grid .sidecard { grid-row: 2 / -1; }
+    .home-feature .song-card { grid-row: 1 / -1; }
+    .home-feature .artbox { width: 100%; }
+    .home-grid .side-map { height: auto; min-height: 0; }
+    .home-grid .side-map .japan { position: absolute; inset: 0; }
+  }
+}
