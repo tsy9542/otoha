@@ -177,21 +177,45 @@
     shikoku:chapters.shikoku.ref
   };
   const places = window.DIALECTS;
-  const keys = Object.keys(lessons);
+  const stops = window.DIALECT_STOPS;
+  const keys = Object.keys(stops);
+  const areas = Object.keys(places);
+  const localKeys=area=>keys.filter(k=>stops[k].area===area);
+  const url=k=>'#map/'+stops[k].area+'/'+stops[k].slug;
+  for(const k of keys){
+    const stop=stops[k];
+    lessons[k]=[...(lessons[k]||[]),...stop.terms];
+    if(!chapters[k]){
+      const [, , , , ,jp,zh,why]=stop.terms[0];
+      chapters[k]={...stop,jp,zh,why};
+    }
+  }
   const bank = keys.flatMap(k => lessons[k].map(([jp,std,zh,roma,q,line,tr,note],i)=>{
-    const base=places[k].examples[i];
+    const base=places[k]?.examples[i];
     return {k,id:k+i,jp:base?.dialect||jp,std:base?.standard||std,zh:base?.zh||zh,roma,q,line,tr,note};
   }));
+  window.dialectCount=bank.length;
   const comparisons=[
-    ['累了','hokkaido4 chubu1','演唱會站了三小時。聽到「こわい」和「えらい」，先看對方是不是在揉腿、找椅子。'],
+    ['謝謝','osaka0 kinki6 tohoku0 sendai0 kanazawa0 fukui0 izumo0 kagoshima0 okinawa6 miyako0','大阪和京都都能聽到「おおきに」。在出雲，聽到「だんだん」也可能是對方在道謝。點開任一個詞，看看誰在向誰說謝謝。'],
+    ['累了','hokkaido4 chubu1 tohoku7 sendai3 nagasaki3','演唱會站了三小時。聽到「こわい」和「えらい」，先看對方是不是在揉腿、找椅子。'],
     ['超級','hokkaido2 chubu0 kyushu5','把三個詞輪流放到「楽しい」前面，試試看用三種說法表達同樣的興奮。'],
     ['很多','kanto4 kinki4 chugoku4','想像舞台下揮動的螢光棒。這三個詞都能讓你聽出數量多。'],
-    ['加油','kinki3 okinawa1','一句帶著京都的客氣語氣，一句適合在場邊大聲喊。試著讀出兩種距離感。'],
-    ['因為','chugoku0 kyushu2','把「雨」接到前面。「雨じゃけえ」和「雨やけん」都能帶出因為下雨而改變的行程。'],
+    ['加油','kinki3 okinawa1 sendai2 kagoshima2','從京都的客氣鼓勵，到鹿兒島場邊大聲喊的「チェスト」。試著讀出兩種距離感。'],
+    ['因為','chugoku0 kyushu2 okayama5','把「雨」接到前面。「雨じゃけえ」和「雨やけん」都能帶出因為下雨而改變的行程。'],
     ['好冷','hokkaido0 kanto2','北海道的說法帶有凍僵的感覺，高崎的說法則能聽到短促的停頓。'],
     ['迎客','kinki2 okinawa0','站在店家的角度，分別想像在京都和首里迎接客人。'],
     ['請吃','tohoku5 chubu2 chubu3','一樣是把點心推到客人面前，光在愛知縣內就能聽到兩種不同的句尾。'],
-    ['道別','hokkaido1 tohoku4','在車站揮別時，用北海道的說法；若只是暫時分開，試試米澤的說法。']
+    ['道別','hokkaido1 tohoku4 osaka17 sendai4 ehime0','在車站揮別時，用北海道的說法；若只是暫時分開，試試米澤的說法。'],
+    ['晚上好','hokkaido6 sendai1 izumo1 ehime1','黃昏在街角相遇，有人問今天的事忙完了沒，有人用「晩」打招呼。聽聽時間藏在哪裡。'],
+    ['沒辦法','osaka6 kinki9','大阪、京都的兩種寫法讀起來很接近。注意長音在假名和長音符號之間的變化。'],
+    ['不行','osaka3 chubu10 okayama1','聽到禁止的語氣，再往前找是哪個動作不能做。'],
+    ['好冰','hokkaido7 niigata4','伸手碰到冰水時，兩地的說法都從「しゃっ」起頭。'],
+    ['多少錢','osaka1 chugoku6','同樣是問價格，廣島的例子把尾音拉長了。'],
+    ['丟掉','hokkaido5 osaka9 chubu8','大阪的「ほかす」和愛知的「ほかる」意思相近。點開例句，比較它們的「て」形。'],
+    ['昨天','kanto3 fukui3','高崎和福井的兩個時間詞，最後只差一個母音。'],
+    ['好可愛','hokkaido3 tsugaru4','都在稱讚可愛，找找哪個詞中間多了一個鼻音。'],
+    ['正坐','kanto0 fukui1','兩個詞都能形容跪坐在腳跟上的姿勢。想像走進和室，輪流唸一次。'],
+    ['道歉','tohoku2 niigata0','忘了和朋友的約定，在米澤和新潟分別怎麼說抱歉？']
   ];
   const mission = {
     hokkaido:'第一遍專心聽一句話結束時的停頓，第二遍在停頓處試著接上道別語。',
@@ -216,8 +240,35 @@
   }
   const byId=id=>bank.find(t=>t.id===id);
   const local=k=>bank.filter(t=>t.k===k);
-  const region=k=>places[k].name;
-  const place=k=>k==='chubu'?'愛知縣・尾張與三河':places[k].locality;
+  const region=k=>stops[k].label;
+  const areaLabel=k=>places[stops[k].area].name;
+  const thanks=new Set(comparisons[0][1].split(' '));
+  // Match kana, full-width text and common long-vowel keyboard spellings.
+  const fold=value=>value.normalize('NFKC').toLowerCase()
+    .replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96))
+    .replace(/ō/g,'oo').replace(/ū/g,'uu').replace(/ē/g,'ee').replace(/ā/g,'aa').replace(/ī/g,'ii')
+    .replace(/[\s~!?、。・（）()－-]/g,'');
+  const latin=s=>fold(s).replace(/ou/g,'oo').replace(/([aiueo])\1/g,'$1');
+  const indexTerms=bank.map(t=>{
+    const forms=[t.jp,t.std,t.zh,region(t.k),areaLabel(t.k),places[stops[t.k].area].jp,stops[t.k].aliases,
+      stops[t.k].locality||places[t.k].locality,thanks.has(t.id)?'謝謝 ありがとう 感謝 道謝 致謝 arigato':''];
+    return {t, forms:forms.map(fold), roman:latin(t.roma)};
+  });
+  const themeAliases=new Map([['好累','累了'],['累了','累了'],['感謝','謝謝'],['ありがとう','謝謝'],['道謝','謝謝'],['謝謝','謝謝'],['再見','道別'],['多少錢','多少錢'],['鼓勵','加油']]);
+  function lookup(query){
+    const terms=query.trim().split(/\s+/).map(fold).filter(Boolean);
+    if(!terms.length)return [];
+    const topics=terms.map(term=>comparisons.find(([title])=>title===(themeAliases.get(term)||term))?.[1].split(' ')||[]);
+    const matches=indexTerms.filter(({t,forms,roman})=>terms.every((term,i)=>topics[i].includes(t.id)||
+      forms.some(x=>x.includes(term))||(/^[a-z]+$/.test(term)&&roman.includes(latin(term))))).map(r=>r.t);
+    // Prioritize the requested meaning before related expressions.
+    if(terms.length===1&&topics[0].length){
+      const priority=topics[0].map(byId);
+      return [...priority,...matches.filter(t=>!priority.includes(t))];
+    }
+    return matches;
+  }
+  const place=k=>stops[k].locality||(k==='chubu'?'愛知縣・尾張與三河':places[k].locality);
   const tally=k=>local(k).filter(t=>done.has(t.id)).length;
   const button=(action,label,cls='chip',extra='')=>`<button type="button" class="${cls}" data-walk="${action}" ${extra}>${label}</button>`;
   const active=b=>`aria-pressed="${b}"`;
@@ -232,19 +283,26 @@
       <span><b lang="ja">${esc(t.std)}</b><span>${esc(t.zh)}</span></span>${ic('more',17)}
     </summary><div class="walk-ex">
       <p lang="ja">${esc(t.line)}</p><p>${esc(t.tr)}</p><p>${esc(t.note)}</p>
-      ${global?`<a href="#map/${t.k}">${ic('pin',14)} ${place(t.k)}</a>`:''}
+      ${global?`<a href="${url(t.k)}">${ic('pin',14)} ${place(t.k)}</a>`:''}
     </div></details>${bookmark(t)}</div>`;
   }
-  const sources=k=>`<p class="attribution walk-refs">用語出處　${external(places[k].source.url,places[k].source.label)}
+  const oldSources=k=>`<p class="attribution walk-refs">用語出處　${external(places[k].source.url,places[k].source.label)}
     ${extras[k]?external(extras[k][1],extras[k][0]):''}</p>`;
+  function sources(k){
+    const list=stops[k].refs||[];
+    return (places[k]?oldSources(k):'') + (list.length?`<p class="attribution walk-refs">${places[k]?'延伸資料':'用語出處'}　${list.map(([label,href])=>external(href,label)).join('')}</p>`:'');
+  }
   const tracks='https://mmsrv.ninjal.ac.jp/hogendanwa_db/cd/index.html';
   function story(k){
-    const c=chapters[k],d=places[k];
+    const c=chapters[k],stop=stops[k],d=places[k]||{
+      listen:'https://mmsrv.ninjal.ac.jp/hogendanwa_db/cdsound/'+stop.audio+'.MP3',
+      listenLabel:'國立國語研究所・'+stop.recording+'田野錄音'
+    };
     return `<div class="walk-story">
       <h3>${esc(c.title)}</h3><p>${esc(c.story)}</p><p>${esc(c.focus)}</p>
-      <p class="attribution">${external(c.ref[1],c.ref[0])}</p>
+      ${c.ref?`<p class="attribution">${external(c.ref[1],c.ref[0])}</p>`:''}
       <section class="listen-box"><h3>${ic('headphones',19)} 聽在地聲音</h3>
-      <p>${esc(mission[k])}</p>
+      <p>${esc(mission[k]||stop.mission)}</p>
       ${d.audio?`<p class="small">${esc(d.audioTitle)}</p>
         <audio preload="none" controls src="${esc(d.audio)}" aria-label="${esc(d.audioTitle)}"></audio>
         <div class="walk-row walk-cues">${button('cue:15','0:15　なんでやろ') + button('cue:32','0:32　ほんま')}</div>
@@ -264,7 +322,7 @@
   function scene(k){
     const c=chapters[k];
     return `<section class="walk-scene"><div class="walk-label">${ic('music',16)} ${esc(c.scene)}</div>
-      <p lang="ja">${esc(c.jp)}</p><small lang="ja-Latn" class="walk-roman">${readings[k]}</small><p>${esc(c.zh)}</p>
+      <p lang="ja">${esc(c.jp)}</p><small lang="ja-Latn" class="walk-roman">${esc(readings[k]||stops[k].reading)}</small><p>${esc(c.zh)}</p>
       <details><summary>這句怎麼用？</summary><p>${esc(c.why)}</p></details></section>`;
   }
   function passport(){
@@ -287,37 +345,72 @@
   function compare(i){
     const [label,ids,note]=comparisons[i];
     return `<div class="walk-row">${comparisons.map(([s],j)=>button('pair:'+j,s,'chip',active(i===j))).join('')}</div>
-      <p class="walk-hint">${note}</p>${ids.split(' ').map(id=>word(byId(id),true)).join('')}`;
+      <p class="walk-hint">${note}</p><div class="walk-row walk-tools"><h3>各地的「${label}」</h3>${button('run:topic','練習這個主題','chip')}</div>${ids.split(' ').map(id=>word(byId(id),true)).join('')}`;
   }
-  window.dialectWalk = function(root,k){
+  window.dialectWalk = function(root,path){
     const switching=!!root.querySelector('.walk-lesson');
-    if(!Object.hasOwn(lessons,k)) k='kinki';
+    const [group,slug]=String(path||'').split('/');
+    const groupKey=areas.includes(group)?group:'kinki';
+    const nearby=localKeys(groupKey);
+    const k=nearby.find(id=>stops[id].slug===slug)||nearby[0];
     const index=keys.indexOf(k), next=keys[(index+1)%keys.length];
     const labels={words:'在地用語',story:'故事與原音',compare:'各地怎麼說',test:'情境測驗'};
     const deck=local(k);
     let mode='words', rounds=[], step=0, errors=[], locked=false, pair=0, practice='region';
     root.innerHTML=`<div class="wrap page walk">${crumb()}
-      <div class="page-head"><div class="eyebrow">DIALECT ATLAS</div>
-      <h1 class="page-title">日本方言地圖</h1>
-      <p class="desc">從北海道到沖繩，選一站聽故事，學會當地人怎麼說。</p></div>
+      <div class="page-head walk-top">
+        <div><div class="eyebrow">DIALECT ATLAS</div><h1 class="page-title">日本方言地圖</h1>
+          <p class="desc">走訪 ${areas.length} 個地區、${keys.length} 站，探索 ${bank.length} 筆在地用語。</p></div>
+        <div class="walk-lookup">
+          <form role="search" aria-label="方言辭典" class="walk-search">${ic('search',19)}
+            <input type="search" aria-label="搜尋全部方言" placeholder="輸入方言、共通語、中文或地名" maxlength="70" autocomplete="off">
+            <button type="submit" class="primary">查方言</button>
+          </form>
+          <div class="walk-suggest">試試看${['謝謝','おおきに','好累','大阪'].map(q=>button('find:'+q,q)).join('')}</div>
+        </div>
+      </div>
+      <section class="walk-found panel" aria-label="方言查詢結果" hidden></section>
       <div class="atlas-layout">
-        <div class="walk-side"><section class="panel atlas-card">${atlas(k,true)}
-        <nav class="regions" aria-label="選擇日本地區">${keys.map(key=>`<a class="chip ${key===k?'chosen':''}" href="#map/${key}" ${key===k?'aria-current="true"':''}>${region(key)}</a>`).join('')}</nav>
+        <div class="walk-side"><section class="panel atlas-card">${atlas(groupKey,true)}
+        <nav class="regions" aria-label="選擇日本地區">${areas.map(key=>`<a class="chip ${key===groupKey?'chosen':''}" href="#map/${key}" ${key===groupKey?'aria-current="true"':''}>${places[key].name}</a>`).join('')}</nav>
         </section><section class="panel walk-progress"></section></div>
         <article class="panel walk-lesson" tabindex="-1">
           <div class="walk-row walk-head"><span class="walk-label">${ic('pin',16)} 第 ${String(index+1).padStart(2,'0')} 站　${place(k)}</span>
           <label><input type="checkbox" data-roman ${roman?'checked':''}> 羅馬拼音</label></div>
-          <div class="walk-row walk-head"><h2>${region(k)}</h2><span data-score></span></div>
+          <div class="walk-row walk-head"><h2>${areaLabel(k)}</h2><span data-score></span></div>
+          ${nearby.length>1?`<nav class="walk-stations" aria-label="選擇在地課程">${nearby.map(id=>`<a class="chip" href="${url(id)}" ${id===k?'aria-current="page"':''}>${region(id)} <small>${local(id).length}</small></a>`).join('')}</nav>`:''}
           <div class="walk-tabs">${Object.entries(labels).map(([id,name])=>button('mode:'+id,name,'walk-tab',active(id===mode))).join('')}</div>
           <div class="walk-body"></div>
-          <div class="walk-end"><a href="#map/${next}">下一站　${region(next)} ${ic('back',16)}</a></div>
+          <div class="walk-end"><a href="${url(next)}">下一站　${region(next)} ${ic('back',16)}</a></div>
         </article>
       </div></div>`;
     const host=root.querySelector('.walk'), area=host.querySelector('.walk-body'), lesson=host.querySelector('.walk-lesson');
     host.classList.toggle('walk-show',roman);
+    const form=host.querySelector('.walk-search'), input=form.querySelector('input'), found=host.querySelector('.walk-found');
+    let results=[];
+    function find(shouldScroll=false){
+      const q=input.value.trim();
+      found.hidden=!q;
+      if(!q){found.replaceChildren();results=[];return;}
+      results=lookup(q);
+      found.innerHTML=`<div class="walk-row walk-head">
+          <h2 role="status">「${esc(q)}」<span class="walk-total">${results.length} 筆</span></h2>
+          <div class="walk-row">${results.length?button('run:found','練習搜尋結果','primary'):''}
+          ${button('clear',ic('x',15)+' 關閉')}</div>
+        </div>
+        ${results.length?`<div class="walk-matches">${results.map(t=>word(t,true)).join('')}</div>`:
+        '<p>查不到這個詞。可以換成共通語、羅馬拼音，或只輸入地名。試試「ありがとう」或「ookini」。</p>'}`;
+      if(shouldScroll) found.scrollIntoView({block:'nearest'});
+    }
+    function clearSearch(){
+      input.value='';find();
+    }
+    form.addEventListener('submit',e=>{e.preventDefault();if(!input.value.trim()){input.focus();return;}find(true);});
+    input.addEventListener('input',e=>{if(!e.isComposing)find();});
+    input.addEventListener('compositionend',()=>find());
     function score(){
       host.querySelector('.walk-progress').innerHTML=passport();
-      host.querySelector('[data-score]').textContent=`本區答對 ${tally(k)} / ${deck.length} 詞`;
+      host.querySelector('[data-score]').textContent=`本站答對 ${tally(k)} / ${deck.length} 詞`;
     }
     function showLesson(){
       const r=lesson.getBoundingClientRect();
@@ -327,7 +420,7 @@
       mode=name;
       host.querySelectorAll('.walk-tab').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.walk==='mode:'+mode)));
       if(name==='words'){
-        area.innerHTML=scene(k)+`<div class="walk-row walk-tools"><h3>用語對照</h3>${button('expand','展開全部例句')}</div>
+        area.innerHTML=scene(k)+`<div class="walk-row walk-tools"><h3>用語對照 <span class="walk-total">${deck.length} 筆</span></h3>${button('expand','展開全部例句')}</div>
           ${deck.map(t=>word(t)).join('')}${sources(k)}${button('run:region','練習這一站','primary')}`;
       }else if(name==='story'){
         area.innerHTML=story(k);
@@ -346,22 +439,22 @@
     }
 
     function run(kind){
-      const pool=kind==='wrong'?bank.filter(t=>missed.has(t.id)):kind==='saved'?bank.filter(t=>saved.has(t.id)):
+      const pool=kind==='topic'?comparisons[pair][1].split(' ').map(byId):kind==='found'?results:kind==='wrong'?bank.filter(t=>missed.has(t.id)):kind==='saved'?bank.filter(t=>saved.has(t.id)):
         kind==='mix'?shuffle(bank).sort((a,b)=>Number(done.has(a.id))-Number(done.has(b.id))).slice(0,6):deck;
       if(kind==='retry'){
         rounds=errors.map(t=>t.id?question(byId(t.id)):t);
       }else{
         rounds=shuffle(pool).map(question);
-        if(kind==='region') rounds.push({...chapters[k],k,options:chapters[k].choices});
+        if(kind==='region'&&chapters[k].choices) rounds.push({...chapters[k],k,options:chapters[k].choices});
       }
       if(!rounds.length)return;
-      practice=kind; step=0; errors=[];
+      clearSearch();practice=kind; step=0; errors=[];
       setMode('test'); draw(); showLesson();
     }
     function draw(){
       locked=false;
       const item=rounds[step];
-      const name={region:'分區練習',wrong:'錯題複習',saved:'收藏練習',mix:'全區挑戰',retry:'再試一次'}[practice];
+      const name={topic:'主題練習',found:'搜尋練習',region:'分站練習',wrong:'錯題複習',saved:'收藏練習',mix:'全區挑戰',retry:'再試一次'}[practice];
       if(!item){
         area.innerHTML=`<div class="walk-result">${ic('trophy',32)}<h3>${name}完成，答對 ${rounds.length-errors.length} / ${rounds.length} 題</h3>
         ${errors.length?errors.map(t=>`<p>${esc(t.q)}<br><b>${esc(t.options[t.answer])}</b></p>`).join('')+button('run:retry','重練這次錯題','primary'):'<p>全部答對！到下一站試試不同的說法吧。</p>'}
@@ -399,13 +492,16 @@
     });
     host.addEventListener('click',e=>{
       const link=e.target.closest('a');
-      if(link && link.hash==='#map/'+k && link.hash===location.hash){
+      if(link && link.hash===location.hash && link.hash.startsWith('#map/')){
+        clearSearch();
         e.preventDefault();setMode('words');showLesson();return;
       }
       const b=e.target.closest('[data-walk]');
       if(!b)return;
       const [op,arg]=b.dataset.walk.split(':');
-      if(op==='mode'){
+      if(op==='find'){input.value=arg;find(true);return;}
+      if(op==='clear'){clearSearch();input.focus();return;}
+      if(op==='mode'){clearSearch();
         if(arg==='test')run('region');else setMode(arg);
         showLesson();
       }else if(op==='run')run(arg);
@@ -414,7 +510,8 @@
       else if(op==='pair'){pair=Number(arg);area.innerHTML=compare(pair);area.querySelector('[aria-pressed=true]').focus({preventScroll:true});}
       else if(op==='save'){
         if(saved.has(arg))saved.delete(arg);else saved.add(arg);
-        persist();score();b.setAttribute('aria-pressed',String(saved.has(arg)));
+        persist();score();
+        host.querySelectorAll(`[data-walk="save:${arg}"]`).forEach(el=>el.setAttribute('aria-pressed',String(saved.has(arg))));
         if(mode==='saved')setMode(mode);
       }else if(op==='expand'){
         const open=b.getAttribute('aria-pressed')!=='true';
@@ -429,7 +526,7 @@
       }
     });
     score();setMode(mode);
-    if(window.matchMedia('(max-width: 900px)').matches&&location.hash.startsWith('#map/')&&switching)showLesson();
+    if(window.matchMedia('(max-width: 900px)').matches&&switching)showLesson();
     else if(lesson.getBoundingClientRect().top<0)showLesson();
   };
 })();
