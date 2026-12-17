@@ -125,3 +125,13 @@ test('every artist has enough distinct tracks for both games',()=>{
     assert.ok(visual.every(id=>songs.includes(id)));
   }
 });
+test('private audio practice matches local titles and unique aliases only',()=>{
+  const c=vm.createContext({document:{addEventListener(){}},window:{},norm:s=>s.trim().toLowerCase()});
+  const code=readFileSync(new URL('../public/games.js',import.meta.url),'utf8');
+  vm.runInContext(code.replace('window.OtohaGames={','window.OtohaGames={matchFiles,'),c);
+  const tracks=[{id:'1',title:'A',titleAliases:['あ','abc']},{id:'2',title:'B',titleAliases:['abc']}];
+  const files=['01 Artist - あ.mp3','A.wav','abc.m4a','B.txt','C.ogg'].map(name=>({name}));
+  const result=c.window.OtohaGames.matchFiles(tracks,files);
+  assert.equal(result.size,1);
+  assert.equal(result.get('1'),files[0]);
+});

@@ -46,6 +46,7 @@
     <div class="gm-promo">${['guess','duel'].map((tag,i)=>`<a class="gm-banner ${i?'rose':''}" href="#games/${tag}"><div><h3>${i?'愛曲對決':'猜歌挑戰'}</h3><p>${i?'兩首選一首，排出你的愛曲榜。':'看封面、聽片段，挑戰最快紀錄。'}</p></div>${cardArt(i)}</a>`).join('')}</div></section>`;
 
   let artist,tracks,playable,visual,mode,screen,round,duel,draft,history,top,personal=false,kind='total';
+  let fileAudio,fileURL;
   let series=0,timer,watch,player,sound,clipIndex=0;
   const validVideo=v=>typeof v==='string'&&/^[\w-]{11}$/.test(v);
   const videos=t=>[...new Set([t.video,verifiedAudio(t)].filter(validVideo))];
@@ -65,6 +66,11 @@
     if(scroll)window.scrollTo(0,0);
   }
   function stopMedia(){
+    if(fileAudio){
+      fileAudio.onerror=fileAudio.onended=fileAudio.onloadedmetadata=null;
+      fileAudio.pause();fileAudio.removeAttribute('src');fileAudio.load();
+      URL.revokeObjectURL(fileURL);fileAudio=null;fileURL=null;
+    }
     clearInterval(watch);
     try{player?.destroy()}catch{}
     player=null;
@@ -132,7 +138,7 @@
     render(`${topBar('音樂遊戲')}<div class="gm-grid">
       <section class="gm-panel"><div class="gm-banner"><div><span>GUESS THE SONG</span><h2>猜歌挑戰</h2><p>5 題・四選一・每題 15 秒</p></div>${cardArt()}</div>
         <div class="gm-pad">${modeTab()}<p>${listen?'閉眼聽 5 秒，聽到兩聲提示再睜眼作答。YouTube 可能顯示歌名。':'看官方影片或音源封面，從四個歌名中選出答案。5 秒後會出現提示。'}</p>
-        <div class="gm-actions">${btn('ranked','挑戰匿名榜','primary',count<5?'disabled':'')}${btn('practice','自己練習','outline',count<5?'disabled':'')}</div>
+        <div class="gm-actions">${btn('ranked','挑戰匿名榜','primary',count<5?'disabled':'')}${btn('practice','自己練習','outline',count<5?'disabled':'')}${listen?btn('files','用本機音檔','text-btn'):''}</div>
         <small>${count<5?'曲庫載入不完整，請重新整理。':'挑戰會公開匿名代號、成績和最快猜中的曲名。練習只存本機。'}</small></div>
       </section>
       <section class="gm-panel"><div class="gm-banner rose"><div><span>SONG SORTER</span><h2>愛曲對決</h2><p>每回合兩首，選你更愛的那首</p></div>${cardArt(true)}</div>
@@ -179,14 +185,92 @@
     round.reason='匿名榜連線中斷，這局改為本機練習。';
     notice(round.reason);
   }
-  async function start(ranked){
+  // Local files are matched by filename only. No upload, remote lookup or durable file handles.
+  function matchFiles(songs,files){
+    const groups=new Map(),matched=new Map();
+    for(const t of songs){
+      for(const title of [t.title,...(t.titleAliases||[])]){
+        const key=norm(title);
+        if(!key)continue;
+        if(!groups.has(key))groups.set(key,new Set());
+        groups.get(key).add(t.id);
+      }
+    }
+    for(const file of files){
+      if(!/\.(mp3|m4a|ogg|wav|flac|aac|opus|webm)$/i.test(file.name))continue;
+      const raw=file.name.replace(/\.[^.]+$/,'').normalize('NFKC');
+      const base=raw.replace(/^\d{1,3}[.\s_-]+/,'');
+      const names=[raw,base,...base.split(/\s+[-–—]\s+|[「」]/u)];
+      for(const item of names){
+        const ids=groups.get(norm(item));
+        if(ids?.size===1){
+          const [id]=ids;
+          if(!matched.has(id))matched.set(id,file);
+          break;
+        }
+      }
+    }
+    return matched;
+  }
+  function localFiles(){
+    dialog('用自己的音檔練習',`<p>選擇至少 5 首 ${esc(artist.name)} 的歌曲。用歌名當檔名，例如「${esc(tracks[0]?.title)}.mp3」。</p>
+      <input type="file" multiple accept="audio/*,.m4a,.flac,.opus" class="field" aria-label="選擇本機音檔" id="gm-files">
+      <p id="gm-match-files" role="status"></p><small>音檔只在這台裝置播放，離開這局即釋放。成績不列入匿名榜。</small>
+      <div class="gm-actions"><button type="button" class="primary" id="gm-start-files" disabled>開始聽歌練習</button></div>`);
+    const input=$('#gm-files'),go=$('#gm-start-files'),report=$('#gm-match-files');
+    let matched;
+    input.onchange=()=>{
+      matched=matchFiles(tracks,input.files);
+      go.disabled=matched.size<5;
+      report.textContent=`選了 ${input.files.length} 個檔案，配對到 ${matched.size} 首不同歌曲。`+(go.disabled?'請一次選取至少 5 首能配對的音檔。':'');
+    };
+    go.onclick=()=>{dlg.close();start(false,matched)};
+    dlg.addEventListener('close',()=>{input.value='';input.onchange=null;go.onclick=null},{once:true});
+  }
+  function localClip(){
+    const ticket=++series;
+    stopMedia();
+    const file=round.files.get(round.song.id);
+    $('#gm-clip').innerHTML=`${cardArt()}<h2>聽聽看，這是哪一首？</h2><p role="status" id="gm-signal">正在讀取本機音檔…</p>${btn('lobby','返回遊戲','text-btn')}`;
+    const audio=new Audio();
+    fileAudio=audio;fileURL=URL.createObjectURL(file);
+    const failed=()=>{
+      if(ticket!==series)return;
+      series++;stopMedia();
+      $('#gm-clip').innerHTML=`<h2>無法播放這份音檔</h2><p>請確認音訊格式可播放，且長度至少有 5 秒。</p><div class="gm-actions">${btn('files','重選音檔')}${btn('replay','重試')}${btn('lobby','返回遊戲')}</div>`;
+    };
+    const complete=()=>{
+      if(ticket!==series)return;
+      const current=++series;
+      stopMedia();reveal(current);
+    };
+    audio.onerror=failed;
+    audio.onloadedmetadata=()=>{
+      if(ticket!==series)return;
+      if(!Number.isFinite(audio.duration)||audio.duration<5)return failed();
+      const from=Math.min(45,Math.floor(audio.duration*.21),audio.duration-5);
+      audio.currentTime=from;
+      watch=setInterval(()=>{
+        if(ticket!==series)return;
+        const elapsed=audio.currentTime-from;
+        if(elapsed>=5)return complete();
+        $('#gm-signal').textContent='聆聽中　'+Math.min(5,Math.ceil(5-elapsed))+' 秒';
+      },50);
+      audio.onended=()=>audio.currentTime-from>=4.95?complete():failed();
+    };
+    sound?.resume().catch(()=>{});
+    audio.src=fileURL;
+    audio.play().catch(failed);
+  }
+
+  async function start(ranked,files=null){
     leave();screen='quiz';
     const ticket=series;
     if(mode==='listen'){
       try{sound=new AudioContext();sound.resume().catch(()=>{})}catch{}
-      loadYT().catch(()=>{});
+      if(!files)loadYT().catch(()=>{});
     }
-    round={ranked,removed:[],rows:[],group:mode==='picture'?visual:playable};
+    round={ranked,files,removed:[],rows:[],group:files?[...files.keys()].map(getSong):mode==='picture'?visual:playable};
     render(busy('正在準備五首歌…'),true);
     if(ranked){
       try{
@@ -216,14 +300,14 @@
   }
   async function prepare(){
     const ticket=++series;
-    round.phase='loading';round.picture='';round.options=[];
+    round.phase='loading';round.sources=null;round.picture='';round.options=[];
     const used=new Set([...round.rows.map(r=>r.song),...(round.removed||[])]);
     round.song=round.ranked?getSong(round.next):mixed(round.group.filter(t=>!used.has(t.id)))[0];
     if(!round.song){offline();return prepare()}
     const t=round.song;
     if(mode==='listen'){
       clipIndex=0;
-      gameFrame(`<div class="gm-listen" id="gm-clip">${cardArt()}<h2>準備好就閉上眼睛</h2><p>先聽 5 秒，再睜眼選歌名。若沒有聲音，請按 YouTube 播放鍵。</p>${btn('listen','播放片段','primary')}</div>`);
+      gameFrame(`<div class="gm-listen" id="gm-clip">${cardArt()}<h2>準備好就閉上眼睛</h2><p>先聽 5 秒，再睜眼選歌名。${round.files?'使用本機音檔。':'若沒有聲音，請按 YouTube 播放鍵。'}</p>${btn('listen','播放片段','primary')}</div>`);
       return;
     }
     gameFrame(busy('正在載入封面…'));
@@ -251,44 +335,89 @@
     if(ticket===series)prepare();
   }
   async function listen(){
+    if(round.files)return localClip();
     const ticket=++series;
     stopMedia();
-    const sources=videos(round.song);
-    const failure=()=>{
-      if(ticket!==series)return;
-      stopMedia();series++;
-      if(++clipIndex<sources.length){listen();return}
+    const here=()=>ticket===series&&$('#gm-clip');
+    const sources=round.sources||videos(round.song);
+    const failure=async problem=>{
+      if(!here())return;
+      const retry=++series;
+      stopMedia();
+      if(++clipIndex<sources.length&&problem!=='library'){listen();return}
+      if(!round.sources&&problem!=='library'){
+        const tried=new Set(sources);
+        $('#gm-clip').innerHTML=busy('正在尋找同一首歌的其他官方音源…');
+        const matches=await Promise.race([
+          findPlayableVersions(round.song,tried).catch(()=>[]),
+          new Promise(ok=>setTimeout(()=>ok([]),4500))
+        ]);
+        if(retry!==series)return;
+        round.sources=sources.concat(matches.map(v=>v.id).filter(validVideo).slice(0,2));
+        if(clipIndex<round.sources.length){listen();return}
+      }
       const change=round.removed.length<Math.min(3,round.group.length-5)?btn('swap','保留成績換一首','primary'):'';
-      $('#gm-clip').innerHTML=`<h2>這個片段目前無法播放</h2><p>可以重試，或另開一局看圖練習。</p><div class="gm-actions">${change}${btn('replay','重新播放')}${btn('instead','改玩看圖練習')}${btn('lobby','返回遊戲')}</div>`;
+      const description={
+        5:'瀏覽器無法播放這段 YouTube 影音。',
+        100:'YouTube 已移除影片，或影片目前為私人影片。',
+        101:'影片擁有者限制在其他網站播放。',
+        150:'影片擁有者限制在其他網站播放。',
+        153:'YouTube 無法確認播放器來源。',
+        library:'YouTube 播放器尚未載入，請確認瀏覽器是否允許 YouTube。',
+        stalled:'播放器未能讀取這段音樂，這題還沒開始計時。'
+      }[problem]||'這題還沒開始計時。可以重試，或另開一局看圖練習。';
+      $('#gm-clip').innerHTML=`<h2>這個片段目前無法播放</h2><p>${description}</p><div class="gm-actions">${change}${btn('replay','重新播放')}${btn('files','用本機音檔')}${btn('instead','改玩看圖練習')}${btn('lobby','返回遊戲')}</div>`;
     };
     sound?.resume().catch(()=>{});
     $('#gm-clip').innerHTML=busy('播放器準備中…');
     try{
-      const api=await loadYT();
-      if(ticket!==series)return;
-      const id=sources[clipIndex];if(!id)return failure();
+      const id=sources[clipIndex];
+      if(!id)return failure('missing');
       const start=Math.min(45,Math.max(0,Math.floor((round.song.duration||150)*.21)));
-      $('#gm-clip').innerHTML=`<p id="gm-signal" role="status">準備閉眼，播放完畢會有兩聲提示。</p><div class="gm-frame"><div id="gm-yt"></div></div><p>若未自動播放，請按播放器內的播放鍵。</p><div class="gm-actions">${btn('replay','重試','text-btn')}${btn('instead','改玩看圖練習','text-btn')}</div>`;
-      let played=0,previous=null,lastProgress=Date.now(),ready=false;
-      player=new api.Player('gm-yt',{videoId:id,host:'https://www.youtube.com',width:'100%',height:'100%',playerVars:{playsinline:1,start,origin:location.origin,rel:0},events:{
-        onReady:e=>{if(ticket!==series)return;ready=true;e.target.playVideo()},
-        onError:failure,onStateChange:e=>{if(ticket!==series)return;if(e.data===0)failure()}
+      const api=await loadYT();
+      if(!here())return;
+      const url=new URL('https://www.youtube.com/embed/'+id);
+      url.search=new URLSearchParams({enablejsapi:'1',origin:location.origin,playsinline:'1',rel:'0',hl:'zh-TW',start:String(start)});
+      $('#gm-clip').innerHTML=`<p id="gm-signal" role="status">準備閉眼，播放完畢會有兩聲提示。</p>
+        <div class="gm-frame"><iframe id="gm-yt" src="${esc(url.href)}" title="YouTube 猜歌片段" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
+        <p>若未自動播放，請按播放器內的播放鍵。</p><div class="gm-actions">${btn('replay','重試','text-btn')}${btn('instead','改玩看圖練習','text-btn')}</div>`;
+      let played=0,previous=null,lastProgress=Date.now(),ready=false,manual=false;
+      player=new api.Player($('#gm-yt'),{events:{
+        onReady:e=>{
+          if(!here())return;
+          ready=true;lastProgress=Date.now();
+          e.target.playVideo();
+        },
+        onAutoplayBlocked:()=>{
+          if(!here())return;
+          manual=true;
+          $('#gm-signal').textContent='瀏覽器需要你按下播放鍵。按下後請閉眼聽歌。';
+        },
+        onError:e=>failure(e.data),
+        onStateChange:e=>{if(!here())return;if(e.data===0)failure('ended')}
       }});
       watch=setInterval(()=>{
-        if(ticket!==series)return;
-        if(!ready){if(Date.now()-lastProgress>10000)failure();return}
-        if(Date.now()-lastProgress>18000){failure();return}
-        if(player.getPlayerState()!==1){previous=null;return}
+        if(!here())return;
+        if(!ready){if(Date.now()-lastProgress>11000)failure('stalled');return}
+        const state=player.getPlayerState();
+        if(manual&&state!==1){lastProgress=Date.now();return}
+        if(Date.now()-lastProgress>18000){failure('stalled');return}
+        if(state!==1){previous=null;return}
+        if(manual){manual=false;lastProgress=Date.now()}
+        const actual=player.getVideoData?.()?.video_id;
+        if(actual&&actual!==id){failure('mismatch');return}
         const at=player.getCurrentTime();
         if(previous!==null&&at>previous&&at-previous<.75){played+=at-previous;lastProgress=Date.now()}
         previous=at;
         $('#gm-signal').textContent='聆聽中　'+Math.max(0,Math.ceil(5-played))+' 秒';
         if(played>=5){
-          stopMedia();$('#gm-clip').innerHTML=busy('準備作答…');reveal(++series);
+          const current=++series;stopMedia();
+          $('#gm-clip').innerHTML=busy('準備作答…');reveal(current);
         }
       },80);
-    }catch{failure()}
+    }catch{failure('library')}
   }
+
   function hint(t){
     const units=name=>Array.from(name.replace(/\s/g,''));
     const chars=units(t.title);
@@ -509,6 +638,7 @@
       case 'end':dlg.close();lobby();break;
       case 'ranked':case 'practice':start(gm==='ranked');break;
       case 'listen':case 'replay':clipIndex=0;listen();break;
+      case 'files':localFiles();break;
       case 'swap':replaceClip();break;
       case 'instead':mode='picture';write('games.mode',mode);start(false);break;
       case 'answer':answer(+id);break;
