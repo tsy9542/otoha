@@ -26,7 +26,7 @@ trophy:'<path d="M7 3h10v6a5 5 0 0 1-10 0zm0 2H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 
 function ic(name,size=19){return '<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">'+(icons[name]||'')+'</svg>'}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const external=(url,label)=>{try{if(new URL(url).protocol!=='https:')return ''}catch{return ''}return '<a class="ext" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(label)+' '+ic('external',14)+'</a>'};
-const brand=()=>'<span class="brand-icon">'+ic('cassette',32)+'</span><span class="brand-jp">音葉</span><span class="brand-en">OTOHA</span>';
+const brand=()=>'<img class="oto-mark" src="icon.svg" width="38" height="38" alt=""><span class="brand-jp">音葉</span><span class="brand-en">OTOHA</span>';
 // Regional outlines are simplified for selecting a learning area. Okinawa sits in an inset.
 const shapes={
 hokkaido:'M259 23l10 11 11 6 7 1 6 8 9 1 5-5 5-4-1 11-9 10-5 2-8 1-10 6-7 7-9-3-7-4-9 1-5-2-3 4-7-2-3 6-6-4-4 2-3-5 4-4 4-4 5 1 1-7 5-1 4-5 3 1 3-5-3-6 3-3 4 1 3-6z',
