@@ -404,7 +404,7 @@
     ctx.fillStyle='#e5ede7';ctx.fillRect(0,0,1080,398);
     disk(893,48,212,'#263650');
     for(let r=197;r>74;r-=11){ctx.beginPath();ctx.arc(893,48,r,0,2*Math.PI);ctx.strokeStyle='#53657a';ctx.lineWidth=3;ctx.stroke()}
-    disk(893,48,72,'#99b1a4');disk(893,48,11,'#fffaf1');
+    disk(893,48,72,'#b16c5c');disk(893,48,11,'#fffaf1');
     label('音葉  OTOHA    /    我的愛曲榜',65,98,35,565,'#425f55');
     label(artist.name,65,228,78,606);
     label(modeName(match.mode)+'   ·   '+rows.length+' 首',68,334,35,920,'#465f56');
