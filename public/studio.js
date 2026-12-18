@@ -5,24 +5,28 @@ function studioArrow(diagonal=false){
   return `<svg aria-hidden="true" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><path d="${diagonal?'M5 19 19 5M6 5h13v13':'M3 12h18m-8-8 8 8-8 8'}"/></svg>`;
 }
 
-function studioRecord(){
-  // A single set of Bézier curves draws the threads approaching the record.
-  const waves=Array.from({length:14},(_,i)=>
-    `<path d="M1 ${83+i*1.35} C54 ${82-i*2.7} 75 ${182-i*8.7} 148 ${95-i*1.5} S235 ${15+i*9.3} 323 ${75+i*2.5}"/>`).join('');
+function studioVinyl(){
   const grooves=Array.from({length:17},(_,i)=>`<circle r="${28+i*2.55}"/>`).join('');
-  return `<svg class="record-art" viewBox="0 0 460 180" aria-hidden="true" fill="none">
-    <g class="threads" stroke="var(--blue)" stroke-width=".85">${waves}</g>
-    <path d="M1 105C65 54 103 169 169 85S254 48 333 96" stroke="var(--signal)" stroke-width="1.6"/>
-    <circle cx="75" cy="93" r="5.2" fill="var(--signal)"/>
-    <g transform="translate(342 89)">
-      <circle r="76" fill="currentColor"/>
+  return `<circle r="76" fill="currentColor"/>
       <g class="disc-detail">
         <g stroke="var(--paper)" stroke-width=".55" opacity=".32">${grooves}</g>
         <path d="M-70 -9A71 71 0 0 1-37-60M70 9A71 71 0 0 1 37 60M-57-8A58 58 0 0 1-30-49M57 8A58 58 0 0 1 30 49" stroke="var(--paper)" stroke-width="1.4"/>
         <circle r="25" fill="var(--record-label)"/>
         <path d="M-17-6A18 18 0 0 1 16-8" stroke="var(--paper)" stroke-width="1" stroke-dasharray="2 2"/>
         <circle r="4.5" fill="var(--paper)"/>
-      </g>
+      </g>`;
+}
+
+function studioRecord(){
+  // A single set of Bézier curves draws the threads approaching the record.
+  const waves=Array.from({length:14},(_,i)=>
+    `<path d="M1 ${83+i*1.35} C54 ${82-i*2.7} 75 ${182-i*8.7} 148 ${95-i*1.5} S235 ${15+i*9.3} 323 ${75+i*2.5}"/>`).join('');
+  return `<svg class="record-art" viewBox="0 0 460 180" aria-hidden="true" fill="none">
+    <g class="threads" stroke="var(--blue)" stroke-width=".85">${waves}</g>
+    <path d="M1 105C65 54 103 169 169 85S254 48 333 96" stroke="var(--signal)" stroke-width="1.6"/>
+    <circle cx="75" cy="93" r="5.2" fill="var(--signal)"/>
+    <g transform="translate(342 89)">
+      ${studioVinyl()}
     </g>
     <g stroke="currentColor" stroke-width="2" stroke-linejoin="round">
       <path d="M441 34v49l-39 39" stroke-width="5"/><path d="M441 34v49l-39 39" stroke="var(--paper)"/>

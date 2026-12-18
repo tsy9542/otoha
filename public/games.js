@@ -83,18 +83,18 @@
     const video=media(t)[0];
     return `<span class="gm-art">${ic('disc',34)}${video?`<img src="https://i.ytimg.com/vi/${video}/hqdefault.jpg" alt="" loading="lazy">`:''}</span>`;
   };
-  const heart=`<svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 3 12C-3 5 6-2 12 5 18-2 27 5 21 12Z" fill="currentColor"/></svg>`;
-  const records=()=>`<svg class="gm-records" viewBox="0 0 366 180" aria-hidden="true">
-    <path d="M18 138C83 25 224 152 347 29M10 130C83 16 224 143 347 20M26 146C83 34 224 161 347 38" fill="none" stroke="#799588" stroke-width="1.4" opacity=".42"/>
-    ${[['#728a9a','#445e70','#d8c49e',-14,119],['#8ba394','#49685b','#c2d3c8',12,238]].map(([bg,border,dot,a,x],i)=>`<g transform="translate(${x},88) rotate(${a})">
-    <rect x="-65" y="-60" width="132" height="134" rx="6" fill="${border}" opacity=".25"/><rect x="-66" y="-66" width="132" height="134" rx="6" fill="${bg}" stroke="${border}" stroke-width="2"/>
-    <rect x="-59" y="-59" width="118" height="120" rx="2" fill="none" stroke="#fff7db" opacity=".6"/>
-    <circle r="53" fill="#222d40"/><g fill="none" stroke="#687083" opacity=".7">${[25,29,33,37,41,45,49].map(r=>`<circle r="${r}"/>`).join('')}</g>
-    <path d="M0 0L-46-26A53 53 0 0 1-29-44L0 0L46 26A53 53 0 0 1 29 44Z" fill="#fff" opacity=".13"/>
-    <circle r="22" fill="${dot}"/><circle r="4" fill="#273047"/><text x="-53" y="54" fill="white" font-family="serif" font-style="italic" font-size="14">${i?'B':'A'}</text></g>`).join('')}
-    <g fill="#a68483" stroke="#fff9e6" stroke-width="3"><path d="M177 117 149 89C130 68 159 47 177 69 194 47 223 68 204 89Z"/><path d="M320 47Q321 66 338 67 320 69 319 85 317 69 301 67 317 66 320 47Z" fill="#c1a475"/><path d="M41 22Q42 36 54 37 42 39 41 52 40 39 27 37 40 36 41 22Z" fill="#c1a475"/></g>
+  const heart=`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M12 21 3.8 13C-2 6.3 6 0 12 6.7 18 0 26 6.3 20.2 13Z"/></svg>`;
+  function records(){
+    const waves=Array.from({length:11},(_,i)=>
+      `<path d="M65 57 C132 ${137-i*13} 144 ${-46+i*12} 211 57 S303 ${95-i*12} 355 57"/>`).join('');
+    return `<svg class="gm-records" viewBox="0 0 420 114" aria-hidden="true" fill="none">
+      <g stroke="var(--blue)" stroke-width=".85">${waves}</g>
+      <path d="M65 57C139 2 161 115 211 57S288 29 355 57" stroke="var(--signal)" stroke-width="1.5"/>
+      <circle cx="211" cy="57" r="4.5" fill="var(--signal)"/>
+      <g transform="translate(56 57) scale(.68)">${studioVinyl()}</g>
+      <g transform="translate(364 57) scale(.68) rotate(55)">${studioVinyl()}</g>
     </svg>`;
-  const home=()=>`<section class="compact-section"><a class="gm-home" href="#games"><div><h2>${ic('trophy',25)} 愛曲對決</h2><p>兩首選一首，找出你心中的冠軍曲。</p><span>開始挑戰</span></div>${records()}</a></section>`;
+  }
   let artist,tracks=[],playable=[],mode='cup',draft=[],match,board,view='',lock=false,transition,shared=false;
   function leave(){
     clearTimeout(transition);lock=false;view='';match=null;board=null;
@@ -173,8 +173,13 @@
     const presets=['natori','kitani','yonezu','kaze','otoda','tuki'].map(artistBy).filter(Boolean);
     const count=draft.length;
     const resume=progress?`<div class="gm-resume"><div><strong>${esc(artist.name)} · ${modeName(progress.mode)}</strong><p>上次選了 ${progress.ids.length} 首，已完成 ${progress.votes.length} 場。</p></div>${btn('resume','繼續上次對決','outline')}</div>`:'';
-    render(`<div class="gm-nav">${crumb()}${hasResults?btn('history',ic('history',18)+' 我的愛曲榜','gm-link'):''}</div>
-      <section class="gm-hero"><div><h1>愛曲對決</h1><p>如果只能留下一首，你會選哪首？</p></div>${records()}</section>
+    render(`<header class="gm-intro">
+        <div>
+          <div class="gm-title"><h1>愛曲對決</h1>${hasResults?btn('history',ic('history',17)+' 我的愛曲榜','gm-link'):''}</div>
+          <p>每回合選出更喜歡的那首歌，排出你的愛曲榜。</p>
+        </div>
+        ${records()}
+      </header>
       ${resume}
       <div class="gm-setup">
         <section class="gm-controls">
@@ -182,15 +187,20 @@
             ${btn('artist',ic('search',20)+`<strong>${esc(artist.name)}</strong><span>${tracks.length} 首</span>`+ic('more',18),'gm-artist','aria-label="選擇歌手，目前是'+esc(artist.name)+'"')}
             <div class="gm-quick">${presets.filter(a=>a!==artist).slice(0,4).map(a=>btn('select',esc(a.name),'',data(a.id))).join('')}</div>
           </div>
-          <div><h2>對決方式</h2><div class="gm-modes" role="group" aria-label="對決方式">${['cup','sort'].map((m,i)=>option('mode',m,ic(i?'list':'trophy',21)+`<strong>${modeName(m)}</strong><small>${i?'排出每首歌的名次':'一路選出冠軍曲'}</small>`,m===mode)).join('')}</div></div>
+          <div><h2>對決方式</h2><div class="gm-modes" role="group" aria-label="對決方式">${['cup','sort'].map((m,i)=>option('mode',m,`<strong>${modeName(m)}</strong><small>${i?'排出每首歌的名次':'一路選出冠軍曲'}</small>`,m===mode)).join('')}</div></div>
           <div><h2>參賽首數</h2><div class="gm-sizes" role="group" aria-label="參賽首數">${[4,8,16,32].filter(n=>n<=tracks.length).map(n=>option('size',n,n+' 首',count===n)).join('')}${![4,8,16,32].includes(count)?option('size',count,count+' 首',true):''}</div></div>
           <div class="gm-start"><p>${shared?'好友挑戰 · 同一組對戰順序。':formatInfo()}${mode==='cup'&&count>2&&(count&(count-1))?' 首輪部分歌曲輪空。':''}</p>
-          ${btn('begin',ic('play',18)+(shared?'接受挑戰':'開始對決'),'primary gm-primary',count<2?'disabled':'')}</div>
+          ${btn('begin',(shared?'接受挑戰':'開始對決')+studioArrow(),'primary gm-primary',count<2?'disabled':'')}</div>
         </section>
         <section class="gm-sheet">
-          <div class="gm-bar"><h2>參賽曲目 <span>${count}</span></h2>${btn('draw',ic('shuffle',17)+' 重新抽歌','gm-link')}</div>
-          <div class="gm-setlist" tabindex="0" aria-label="參賽曲目清單">${draft.map((id,i)=>`<div class="gm-row"><span class="gm-num">${String(i+1).padStart(2,'0')}</span>${thumb(song(id))}<div><strong lang="ja">${title(id)}</strong><small>${esc(song(id).album||artist.name)}</small></div>${listen(id)}</div>`).join('')}</div>
-          ${btn('custom',ic('sliders',18)+' 自己選歌','outline')}
+          <div class="gm-bar gm-list-head">
+            <h2>參賽曲目 <span>${count} 首</span></h2>
+            <div class="gm-list-actions">
+              ${btn('custom',ic('sliders',17)+' 自己選歌','gm-link')}
+              ${btn('draw',ic('shuffle',17)+' 重新抽歌','gm-link')}
+            </div>
+          </div>
+          <div class="gm-setlist" tabindex="0" aria-label="參賽曲目清單">${draft.map((id,i)=>`<div class="gm-row"><span class="gm-num">${String(i+1).padStart(2,'0')}</span>${thumb(song(id))}<div><strong lang="ja">${title(id)}</strong><small>${esc(song(id).album&&song(id).album!==song(id).title?song(id).album:artist.name)}</small></div>${listen(id)}</div>`).join('')}</div>
         </section>
       </div>`,scroll);
   }
@@ -242,7 +252,7 @@
     save();
     const n=match.votes.length,limit=board.limit,cup=match.mode==='cup';
     const label=cup?board.label+(board.games>1?' · 第 '+board.position+' 組':''):'第 '+(n+1)+' 場';
-    const prompt=cup&&board.games===1&&limit===n+1?'最後一場，誰是你的冠軍？':'這兩首，你比較喜歡哪一首？';
+    const prompt=cup&&board.games===1&&limit===n+1?'選出你的冠軍曲':'你比較喜歡哪一首？';
     render(`<section class="gm-stage"><div class="gm-bar"><h1>愛曲對決</h1>${btn('pause','儲存並離開','gm-link')}</div>
       <div class="gm-bar gm-stats"><strong>${esc(artist.name)}　·　${label}</strong>${btn('log',ic('list',17)+(cup?'查看賽程':'對決紀錄'),'gm-link')}</div>
       <div class="gm-meter" role="progressbar" aria-label="已完成場次" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="${limit}"><i style="width:${n/limit*100}%"></i></div>
@@ -346,7 +356,11 @@
     const rows=rankedRows();
     render(`<section class="gm-stage gm-results">
       <div class="gm-bar"><h1>我的愛曲榜</h1>${btn('pause','重新選歌','gm-link')}</div>
-      <div class="gm-winner">${thumb(song(first[0]))}<div>
+      <div class="gm-winner">
+        <div class="gm-winner-art">
+          <svg aria-hidden="true" viewBox="-78 -78 156 156" fill="none">${studioVinyl()}</svg>
+          ${thumb(song(first[0]))}
+        </div><div>
         <p>${ic('trophy',19)} ${first.length===1?'冠軍曲':'並列第一'}</p><h2 lang="ja">${first.map(title).join('、')}</h2>
         <p>${esc(artist.name)} · ${modeName(match.mode)} · ${match.ids.length} 首</p>
         <a class="primary" href="${songHref(first[0])}">${ic('headphones',18)} 跟唱冠軍曲</a>
@@ -400,19 +414,19 @@
     const disk=(x,y,r,color)=>{
       ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.fillStyle=color;ctx.fill();
     };
-    ctx.fillStyle='#fffaf1';ctx.fillRect(0,0,1080,h);
-    ctx.fillStyle='#e5ede7';ctx.fillRect(0,0,1080,398);
-    disk(893,48,212,'#263650');
-    for(let r=197;r>74;r-=11){ctx.beginPath();ctx.arc(893,48,r,0,2*Math.PI);ctx.strokeStyle='#53657a';ctx.lineWidth=3;ctx.stroke()}
+    ctx.fillStyle='#faf9f6';ctx.fillRect(0,0,1080,h);
+    ctx.fillStyle='#708b7f';ctx.fillRect(64,395,950,3);
+    disk(893,48,212,'#303634');
+    for(let r=197;r>74;r-=11){ctx.beginPath();ctx.arc(893,48,r,0,2*Math.PI);ctx.strokeStyle='#64716a';ctx.lineWidth=3;ctx.stroke()}
     disk(893,48,72,'#b16c5c');disk(893,48,11,'#fffaf1');
     label('音葉  OTOHA    /    我的愛曲榜',65,98,35,565,'#425f55');
     label(artist.name,65,228,78,606);
     label(modeName(match.mode)+'   ·   '+rows.length+' 首',68,334,35,920,'#465f56');
     rows.forEach(({name,id,rank},i)=>{
       const y=483+i*96;
-      ctx.fillStyle='#e7ddd0';ctx.fillRect(64,y+34,950,2);
+      ctx.fillStyle='#dadcd6';ctx.fillRect(64,y+34,950,2);
       label(name,66,y,32,165,rank===1?'#58756a':'#58718d');
-      label(song(id).title,253,y,42,761,rank===1?'#425f55':'#23344a');
+      label(song(id).title,253,y,42,761,rank===1?'#425f55':'#303634');
     });
     label('J-POP     /     愛曲對決',67,h-72,32,520,'#58718d');
     label('OTOHA',852,h-72,36,160);
@@ -476,5 +490,5 @@
   document.addEventListener('error',e=>{
     if(e.target?.matches?.('.gm-art img'))e.target.remove();
   },true);
-  window.OtohaGames={open,leave,home};
+  window.OtohaGames={open,leave};
 })();

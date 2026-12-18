@@ -8,6 +8,15 @@
 #header,#footer {background:var(--paper)}
 #header .bar {min-height:80px;gap:clamp(18px,2.9vw,50px);flex-wrap:nowrap;padding:0}
 #header .logo {gap:9px;min-height:46px}
+/* Pause in place on mouseout so the grooves never snap back. */
+@keyframes otoha-vinyl-spin {to {transform:rotate(1turn)}}
+@media (prefers-reduced-motion:no-preference) {
+  #header .oto-mark {transform-origin:center;animation:otoha-vinyl-spin 2.6s linear infinite paused}
+  #header .logo:focus-visible .oto-mark {animation-play-state:running}
+}
+@media (any-hover:hover) and (prefers-reduced-motion:no-preference) {
+  #header .logo:hover .oto-mark {animation-play-state:running}
+}
 #header .brand-jp {font-size:29px;letter-spacing:.065em;color:var(--ink)}
 #header .brand-en {display:inline;color:var(--ink);margin:5px 0 0 0;font:700 12px/1.2 Arial,sans-serif;letter-spacing:.18em}
 #header .nav {margin-left:auto;gap:clamp(16px,2.3vw,38px);width:auto;padding:0;order:initial}
@@ -380,6 +389,4 @@ body:has(.studio) #footer {border-top:none;margin-top:10px}
   .page .result-row p {font-size:13px}
   .page .playlist-song {grid-template-columns:62px minmax(0,1fr)}
   .page .playlist-song img {width:62px;height:50px}
-  .gm .gm-modes button {grid-template-columns:1fr}
-  .gm .gm-modes button svg {display:none}
 }
