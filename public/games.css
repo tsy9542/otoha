@@ -23,11 +23,18 @@
 .game-links a {padding:0 16px;border:1px solid var(--line);border-radius:5px;color:var(--accent-strong)}
 
 /* Opening spread */
-.gm-intro {display:flex;align-items:center;justify-content:space-between;gap:28px;padding:32px 0;border-bottom:1px solid var(--line)}
+.gm-intro {display:flex;align-items:center;justify-content:space-between;gap:28px;padding:18px 0;border-bottom:1px solid var(--line)}
 .gm-intro p {color:var(--muted);margin-top:10px;font-size:15px;letter-spacing:.025em}
 .gm-title {gap:24px}
 .gm-title .gm-link::before {content:"";width:1px;height:16px;background:var(--line);margin-right:12px}
-.gm-records {width:min(36%,380px);height:auto;flex:none;display:block}
+.gm-records {width:min(41%,414px);height:auto;flex:none;display:block}
+.gm-records text {font:italic 27px Georgia,"Times New Roman",serif}
+.gm-sleeve {filter:drop-shadow(0 2px 2px #1c2a2433)}
+@media(hover:hover) and (prefers-reduced-motion:no-preference) {
+  .gm-vinyl {transition:transform .48s cubic-bezier(.2,.65,.2,1)}
+  .gm-records:hover .gm-day .gm-vinyl {transform:translateX(-11px) rotate(-58deg)}
+  .gm-records:hover .gm-night .gm-vinyl {transform:translateX(11px) rotate(58deg)}
+}
 .gm-resume {padding:16px 0;border-bottom:1px solid var(--line)}
 .gm-resume p {margin-top:3px;color:var(--muted);font-size:14px}
 .gm-setup {display:grid;grid-template-columns:minmax(0, .86fr) minmax(0,1.14fr);gap:clamp(28px,4vw,64px);margin-top:32px}
@@ -185,14 +192,15 @@ dialog[open]:has(#gm-list) {display:flex;flex-direction:column;max-height:90dvh}
   dialog:has(#gm-list) .dlg-head {margin-bottom:6px}
   dialog:has(#gm-list) .dlg-head h2 {font-size:22px}
   dialog:has(#gm-list) .gm-bar {gap:0 6px;font-size:14px}
-  .gm-intro {position:relative;padding:22px 0 18px;display:block}
-  .gm-records {position:absolute;right:0;top:24px;width:min(32%,126px)}
-  .gm-title {gap:13px;min-height:36px}
+  .gm-intro {display:grid;grid-template-columns:minmax(0,1fr) min(48%,190px);gap:8px;padding:18px 0}
+  .gm-intro>div {display:contents}
+  .gm-records {grid-area:1/2;width:100%}
+  .gm-records text {font-size:33px}
+  .gm-title {gap:0 13px;min-height:36px}
   .gm-title:has(button) h1 {font-size:25px}
   .gm-title .gm-link {font-size:13px}
   .gm-title .gm-link::before {margin-right:3px}
-  .gm-intro:has(.gm-link) .gm-records {max-width:25%;top:30px}
-  .gm-intro p {font-size:14px;margin:7px 0 0;letter-spacing:0}
+  .gm-intro p {grid-column:1/-1;font-size:14px;margin:0;letter-spacing:0}
   .gm h1 {font-size:26px}
   .gm h2 {font-size:20px}
   .gm-setup {margin-top:14px}
@@ -244,9 +252,13 @@ dialog[open]:has(#gm-list) {display:flex;flex-direction:column;max-height:90dvh}
   .gm-ranking .gm-row {grid-template-columns:48px 40px minmax(0,1fr) auto;gap:8px}
   .gm-ranking b {font-size:13px}
 }
+@media(max-width:500px){
+  .gm-title {flex-direction:column;align-items:flex-start;justify-content:center}
+  .gm-title .gm-link {min-height:40px;margin-bottom:-5px}
+  .gm-title .gm-link::before {display:none}
+}
 @media(max-width:380px){
   .gm-intro p {font-size:13px}
-  .gm-intro:has(.gm-link) .gm-records {display:none}
   .gm-quick {gap:0 10px}
   .gm-modes button {padding:10px 8px}
   .gm-modes strong {font-size:14px;gap:6px}

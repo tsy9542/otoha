@@ -84,15 +84,29 @@
     return `<span class="gm-art">${ic('disc',34)}${video?`<img src="https://i.ytimg.com/vi/${video}/hqdefault.jpg" alt="" loading="lazy">`:''}</span>`;
   };
   const heart=`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M12 21 3.8 13C-2 6.3 6 0 12 6.7 18 0 26 6.3 20.2 13Z"/></svg>`;
+  // Both square sleeves come from one day/night print. The records use the home logo's grooves.
   function records(){
-    const waves=Array.from({length:11},(_,i)=>
-      `<path d="M65 57 C132 ${137-i*13} 144 ${-46+i*12} 211 57 S303 ${95-i*12} 355 57"/>`).join('');
-    return `<svg class="gm-records" viewBox="0 0 420 114" aria-hidden="true" fill="none">
-      <g stroke="var(--blue)" stroke-width=".85">${waves}</g>
-      <path d="M65 57C139 2 161 115 211 57S288 29 355 57" stroke="var(--signal)" stroke-width="1.5"/>
-      <circle cx="211" cy="57" r="4.5" fill="var(--signal)"/>
-      <g transform="translate(56 57) scale(.68)">${studioVinyl()}</g>
-      <g transform="translate(364 57) scale(.68) rotate(55)">${studioVinyl()}</g>
+    const sleeve=(side)=>{
+      const day=side==='day';
+      const x=day?123:303;
+      return `<g class="gm-${side}" transform="translate(${x} 67) rotate(${day?-7:7})">
+        <g transform="translate(${day?-58:58} 0) scale(.67)">
+          <g class="gm-vinyl">${studioVinyl()}</g>
+        </g>
+        <g class="gm-sleeve">
+          <rect x="-54" y="-54" width="108" height="108" fill="${day?'#e9cc9f':'#3b566e'}"/>
+          <svg x="-54" y="-54" width="108" height="108" viewBox="${day?0:100} 0 100 100" overflow="hidden">
+            <image href="art/duel-sleeves.webp" width="200" height="100"/>
+          </svg>
+          <rect x="-53.65" y="-53.65" width="107.3" height="107.3" stroke="#303634" stroke-opacity=".16" stroke-width=".7"/>
+        </g>
+      </g>`;
+    };
+    return `<svg class="gm-records" viewBox="0 0 426 134" aria-hidden="true" fill="none">
+      ${sleeve('day')}
+      <text x="213" y="73" text-anchor="middle" fill="currentColor">vs.</text>
+      <path d="M197 82Q214 76 231 77Q211 79 197 82Z" fill="var(--signal)"/>
+      ${sleeve('night')}
     </svg>`;
   }
   let artist,tracks=[],playable=[],mode='cup',draft=[],match,board,view='',lock=false,transition,shared=false;
