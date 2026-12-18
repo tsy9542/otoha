@@ -11,23 +11,23 @@ function studioRecord(){
     `<path d="M1 ${83+i*1.35} C54 ${82-i*2.7} 75 ${182-i*8.7} 148 ${95-i*1.5} S235 ${15+i*9.3} 323 ${75+i*2.5}"/>`).join('');
   const grooves=Array.from({length:17},(_,i)=>`<circle r="${28+i*2.55}"/>`).join('');
   return `<svg class="record-art" viewBox="0 0 460 180" aria-hidden="true" fill="none">
-    <g class="threads" stroke="currentColor" stroke-width=".85">${waves}</g>
+    <g class="threads" stroke="var(--blue)" stroke-width=".85">${waves}</g>
     <path d="M1 105C65 54 103 169 169 85S254 48 333 96" stroke="var(--signal)" stroke-width="1.6"/>
     <circle cx="75" cy="93" r="5.2" fill="var(--signal)"/>
     <g transform="translate(342 89)">
       <circle r="76" fill="currentColor"/>
       <g class="disc-detail">
-        <g stroke="#faf9f6" stroke-width=".55" opacity=".32">${grooves}</g>
-        <path d="M-70 -9A71 71 0 0 1-37-60M70 9A71 71 0 0 1 37 60M-57-8A58 58 0 0 1-30-49M57 8A58 58 0 0 1 30 49" stroke="#faf9f6" stroke-width="1.4"/>
-        <circle r="25" fill="var(--signal)"/>
-        <path d="M-17-6A18 18 0 0 1 16-8" stroke="#fffaf3" stroke-width="1" stroke-dasharray="2 2"/>
-        <circle r="4.5" fill="#faf9f6"/>
+        <g stroke="var(--paper)" stroke-width=".55" opacity=".32">${grooves}</g>
+        <path d="M-70 -9A71 71 0 0 1-37-60M70 9A71 71 0 0 1 37 60M-57-8A58 58 0 0 1-30-49M57 8A58 58 0 0 1 30 49" stroke="var(--paper)" stroke-width="1.4"/>
+        <circle r="25" fill="var(--record-label)"/>
+        <path d="M-17-6A18 18 0 0 1 16-8" stroke="var(--paper)" stroke-width="1" stroke-dasharray="2 2"/>
+        <circle r="4.5" fill="var(--paper)"/>
       </g>
     </g>
     <g stroke="currentColor" stroke-width="2" stroke-linejoin="round">
-      <path d="M441 34v49l-39 39" stroke-width="5"/><path d="M441 34v49l-39 39" stroke="#faf9f6"/>
-      <circle cx="441" cy="34" r="11" fill="#faf9f6"/><circle cx="441" cy="34" r="5" fill="currentColor"/>
-      <path d="m405 112 6 6-14 14-6-6z" fill="#faf9f6"/>
+      <path d="M441 34v49l-39 39" stroke-width="5"/><path d="M441 34v49l-39 39" stroke="var(--paper)"/>
+      <circle cx="441" cy="34" r="11" fill="var(--paper)"/><circle cx="441" cy="34" r="5" fill="currentColor"/>
+      <path d="m405 112 6 6-14 14-6-6z" fill="var(--paper)"/>
     </g>
   </svg>`;
 }
@@ -47,7 +47,7 @@ function studioSleeve(song){
 
 function studioLinks(){
   const profiles=['vaundy','kitani','natori','kaze','yonezu','otoda'].map(id=>artistData.find(a=>a.id===id)).filter(Boolean);
-  const japan=Object.entries(shapes).map(([key,d])=>`<path fill="${key==='kinki'?'var(--signal)':'#c9c9c2'}" d="${d}"/>`).join('');
+  const japan=Object.entries(shapes).map(([key,d])=>`<path fill="${key==='kinki'?'var(--signal)':'#c9cfc9'}" d="${d}"/>`).join('');
   return `<div class="studio-below">
     <section aria-labelledby="artists-title">
       <div class="studio-head"><h2 id="artists-title">推薦歌手</h2><a class="studio-more" href="#artists">所有歌手 ${studioArrow(true)}</a></div>
@@ -60,7 +60,7 @@ function studioLinks(){
       <div class="studio-head"><h2 id="dialect-title">方言散步</h2><a class="studio-more" href="#map">方言地圖 ${studioArrow(true)}</a></div>
       <a href="#map/kinki" class="dialect-pick">
         <div><span>${ic('pin',15)}大阪・關西</span><strong lang="ja">おおきに</strong><p>謝謝你。</p></div>
-        <svg aria-hidden="true" viewBox="0 8 336 248" stroke="#faf9f6" stroke-width="2">${japan}</svg>
+        <svg aria-hidden="true" viewBox="0 8 336 248" stroke="var(--paper)" stroke-width="2">${japan}</svg>
       </a>
     </section>
   </div>

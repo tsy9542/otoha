@@ -85,14 +85,14 @@
   };
   const heart=`<svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 3 12C-3 5 6-2 12 5 18-2 27 5 21 12Z" fill="currentColor"/></svg>`;
   const records=()=>`<svg class="gm-records" viewBox="0 0 366 180" aria-hidden="true">
-    <path d="M18 138C83 25 224 152 347 29M10 130C83 16 224 143 347 20M26 146C83 34 224 161 347 38" fill="none" stroke="#bc6370" stroke-width="1.4" opacity=".42"/>
-    ${[['#3c638c','#294967','#ffd080',-14,119],['#df675b','#923e48','#9cd8c7',12,238]].map(([bg,border,dot,a,x],i)=>`<g transform="translate(${x},88) rotate(${a})">
+    <path d="M18 138C83 25 224 152 347 29M10 130C83 16 224 143 347 20M26 146C83 34 224 161 347 38" fill="none" stroke="#799588" stroke-width="1.4" opacity=".42"/>
+    ${[['#728a9a','#445e70','#d8c49e',-14,119],['#8ba394','#49685b','#c2d3c8',12,238]].map(([bg,border,dot,a,x],i)=>`<g transform="translate(${x},88) rotate(${a})">
     <rect x="-65" y="-60" width="132" height="134" rx="6" fill="${border}" opacity=".25"/><rect x="-66" y="-66" width="132" height="134" rx="6" fill="${bg}" stroke="${border}" stroke-width="2"/>
     <rect x="-59" y="-59" width="118" height="120" rx="2" fill="none" stroke="#fff7db" opacity=".6"/>
     <circle r="53" fill="#222d40"/><g fill="none" stroke="#687083" opacity=".7">${[25,29,33,37,41,45,49].map(r=>`<circle r="${r}"/>`).join('')}</g>
     <path d="M0 0L-46-26A53 53 0 0 1-29-44L0 0L46 26A53 53 0 0 1 29 44Z" fill="#fff" opacity=".13"/>
     <circle r="22" fill="${dot}"/><circle r="4" fill="#273047"/><text x="-53" y="54" fill="white" font-family="serif" font-style="italic" font-size="14">${i?'B':'A'}</text></g>`).join('')}
-    <g fill="#c6495b" stroke="#fff9e6" stroke-width="3"><path d="M177 117 149 89C130 68 159 47 177 69 194 47 223 68 204 89Z"/><path d="M320 47Q321 66 338 67 320 69 319 85 317 69 301 67 317 66 320 47Z" fill="#f6ba45"/><path d="M41 22Q42 36 54 37 42 39 41 52 40 39 27 37 40 36 41 22Z" fill="#f6ba45"/></g>
+    <g fill="#a68483" stroke="#fff9e6" stroke-width="3"><path d="M177 117 149 89C130 68 159 47 177 69 194 47 223 68 204 89Z"/><path d="M320 47Q321 66 338 67 320 69 319 85 317 69 301 67 317 66 320 47Z" fill="#c1a475"/><path d="M41 22Q42 36 54 37 42 39 41 52 40 39 27 37 40 36 41 22Z" fill="#c1a475"/></g>
     </svg>`;
   const home=()=>`<section class="compact-section"><a class="gm-home" href="#games"><div><h2>${ic('trophy',25)} 愛曲對決</h2><p>兩首選一首，找出你心中的冠軍曲。</p><span>開始挑戰</span></div>${records()}</a></section>`;
   let artist,tracks=[],playable=[],mode='cup',draft=[],match,board,view='',lock=false,transition,shared=false;
@@ -401,18 +401,18 @@
       ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.fillStyle=color;ctx.fill();
     };
     ctx.fillStyle='#fffaf1';ctx.fillRect(0,0,1080,h);
-    ctx.fillStyle='#ffe2dc';ctx.fillRect(0,0,1080,398);
+    ctx.fillStyle='#e5ede7';ctx.fillRect(0,0,1080,398);
     disk(893,48,212,'#263650');
     for(let r=197;r>74;r-=11){ctx.beginPath();ctx.arc(893,48,r,0,2*Math.PI);ctx.strokeStyle='#53657a';ctx.lineWidth=3;ctx.stroke()}
-    disk(893,48,72,'#f6756e');disk(893,48,11,'#fffaf1');
-    label('音葉  OTOHA    /    我的愛曲榜',65,98,35,565,'#923749');
+    disk(893,48,72,'#99b1a4');disk(893,48,11,'#fffaf1');
+    label('音葉  OTOHA    /    我的愛曲榜',65,98,35,565,'#425f55');
     label(artist.name,65,228,78,606);
-    label(modeName(match.mode)+'   ·   '+rows.length+' 首',68,334,35,920,'#823548');
+    label(modeName(match.mode)+'   ·   '+rows.length+' 首',68,334,35,920,'#465f56');
     rows.forEach(({name,id,rank},i)=>{
       const y=483+i*96;
       ctx.fillStyle='#e7ddd0';ctx.fillRect(64,y+34,950,2);
-      label(name,66,y,32,165,rank===1?'#b6494f':'#58718d');
-      label(song(id).title,253,y,42,761,rank===1?'#a8374b':'#23344a');
+      label(name,66,y,32,165,rank===1?'#58756a':'#58718d');
+      label(song(id).title,253,y,42,761,rank===1?'#425f55':'#23344a');
     });
     label('J-POP     /     愛曲對決',67,h-72,32,520,'#58718d');
     label('OTOHA',852,h-72,36,160);
