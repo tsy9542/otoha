@@ -13,4 +13,9 @@ export default {
   }
 };
 
-export { SongBoard } from './game.mjs';
+// Retain the old class export for existing deployments without exposing any
+// binding, endpoint or stored data. A destructive migration is separate.
+export class SongBoard {
+  fetch() { return new Response(null, {status:410}); }
+  async alarm() {}
+}

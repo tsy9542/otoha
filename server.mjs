@@ -15,7 +15,6 @@ const contentTypes = {
   '.svg': 'image/svg+xml',
   '.webp': 'image/webp',
   '.jpg': 'image/jpeg',
-  '.mp3': 'audio/mpeg',
   '.gz': 'application/gzip',
   '.txt': 'text/plain; charset=utf-8',
   '.md': 'text/plain; charset=utf-8'
