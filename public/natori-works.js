@@ -206,7 +206,7 @@ window.NATORI_WORKS = [
     "title": "バースデイ・ソング",
     "video": "",
     "lyricUrl": "https://www.uta-net.com/song/386490/",
-    "titleAliases": [],
+    "titleAliases": ["Birthday Song"],
     "audioVideo": "z5lcc5gh0mM"
   },
   {
@@ -242,7 +242,7 @@ window.NATORI_WORKS = [
     "title": "ヘルプミーテイクミー",
     "video": "",
     "lyricUrl": "https://www.uta-net.com/song/386497/",
-    "titleAliases": [],
+    "titleAliases": ["HELPMETAKEME"],
     "audioVideo": "fglwAtunAj4"
   },
   {

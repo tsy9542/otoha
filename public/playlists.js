@@ -14,15 +14,14 @@ function parsePlaylistId(raw){
   }catch{return ''}
 }
 
-function playlistKnownSong(video){if(video==='8nT2FEUnx3Y')return getSong('work-387282');if(video==='5A3C-2dwgVQ')return getSong('work-347809');return [...catalog,...videoTracks,...indexedTracks].find(s=>s.video===video||verifiedAudio(s)===video)}
-function playlistSong(item){return getSong(item.songId)||onlineSongs[item.songId]||item.song}
-function hydratePlaylistSongs(){for(const p of userPlaylists)for(const item of p.items||[])if(item.song&&!getSong(item.songId))onlineSongs[item.songId]=item.song}
+function playlistSong(item){return getSong(item.songId)||getSong(item.song?.id)||item.song}
+function hydratePlaylistSongs(){for(const p of userPlaylists)for(const item of p.items||[])if(item.song?.id==='yt-'+item.video&&!getSong(item.song.id))onlineSongs[item.song.id]=item.song}
 hydratePlaylistSongs();
 
 function playlistItemKind(song,data,known){
   const text=(data?.title||song.title||'')+' '+(data?.author_name||song.artist||'');
   if(/\b(interview|behind(?: the scenes)?|making(?: of)?|trailer|teaser|reaction|podcast|vlog|shorts?|digest|documentary)\b|インタビュー|メイキング|予告|ティザー|対談|密着|舞台裏/i.test(text))return 'blocked';
-  if(known||/\b(?:official\s*(?:music\s*)?video|official\s*audio|lyric\s*video|visualizer)\b|\bMV\b|ミュージックビデオ|歌詞|[-–]\s*Topic$/i.test(text))return 'music';
+  if(known||/\bcover(?:ed)?\b|歌ってみた|翻唱/i.test(text)||/\b(?:official\s*(?:music\s*)?video|official\s*audio|lyric\s*video|visualizer)\b|\bMV\b|ミュージックビデオ|歌詞|[-–]\s*Topic$/i.test(text))return 'music';
   if(/[ぁ-ヿ一-龯]/.test(text)&&/[-–—／/「『]/.test(text))return 'music';
   return 'review';
 }
@@ -106,6 +105,7 @@ async function mapLimit(items,limit,worker){
 }
 
 async function playlistDetails(id,previous=[],onPage){
+  const index=playlistIndex();
   const old=new Map(previous.map(i=>[i.video,i]));
   const rows=[];
   let state={id},name='',skipped=0;
@@ -118,8 +118,9 @@ async function playlistDetails(id,previous=[],onPage){
         page=await fetchJSON('/api/playlist',13000,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(state)});
         if(!Array.isArray(page.tracks))throw Error('page');
         break;
-      } catch {
+      } catch(error) {
         page=null;
+        if(error.retryAfter||/HTTP (400|403|404|413)/.test(error.message))break;
         if(!attempt)await new Promise(resolve=>setTimeout(resolve,500));
       }
     }
@@ -129,10 +130,7 @@ async function playlistDetails(id,previous=[],onPage){
     for(const data of page.tracks){
       const prior=old.get(data.video);
       try {
-        const known=playlistKnownSong(data.video);
-        const song=known||videoSong(data.video,data);
-        rows.push({video:data.video,songId:song.id,song:{id:song.id,title:song.title,artist:song.artist,video:data.video,type:'track'},
-          kind:prior?.kind==='music'?'music':playlistItemKind(song,data,known)});
+        rows.push(resolvePlaylistItem(index,data,prior));
       } catch {
         const song=videoSong(data.video);
         rows.push(prior || {video:data.video,songId:song.id,song,kind:'review'});
@@ -140,28 +138,32 @@ async function playlistDetails(id,previous=[],onPage){
     }
     if(rows.length)onPage?.(rows,name);
     if(status?.isConnected)status.textContent='已讀取 '+rows.length+' 部影片'+(page.cursor?'，正在讀取下一頁…':'');
-    if(!page.cursor && (rows.length || skipped))return {items:rows,name,skipped,partial:false};
+    if(!page.cursor&&rows.length)return {items:rows,name,skipped,partial:!!skipped};
     if(!page.cursor || seenTokens.has(page.cursor))break;
     seenTokens.add(page.cursor);
     state={id,cursor:page.cursor,version:page.version??state.version,visitor:page.visitor??state.visitor};
   } while(state.cursor);
   if(rows.length)return {items:rows,name,skipped,partial:true};
-  const ids=await ytPlaylistIds(id);
+  let ids;
+  try{ids=await ytPlaylistIds(id)}
+  catch(error){
+    if(!previous.length)throw error;
+    return {items:previous,name,skipped,partial:true,retained:true};
+  }
   let finished = 0;
-  const items=await mapLimit(ids,6,async video=>{
+  const partial=new Array(ids.length);
+  const items=await mapLimit(ids,4,async (video,i)=>{
     try {
-    const known=playlistKnownSong(video),prior=old.get(video);
-    if(!known && prior?.song?.title && prior.song.title!=='YouTube 影片')return prior;
-    const data=known?null:await metadata(video);
-    const song=known||videoSong(video,data||{}),kind=prior?.kind==='music'?'music':playlistItemKind(song,data,known);
-    const snapshot={id:song.id,title:song.title,artist:song.artist||'',album:song.album||'',video,official:'https://www.youtube.com/watch?v='+video,type:'track'};
-    onlineSongs[snapshot.id]=snapshot;
-    return {video,songId:snapshot.id,song:snapshot,kind};
+      const prior=old.get(video);
+      const needsTitle=!index.videos.has(video)&&(!prior?.uploadTitle||prior.uploadTitle==='YouTube 影片'||prior.kind==='review');
+      const data=needsTitle?await metadata(video):null;
+      return partial[i]=resolvePlaylistItem(index,{video,...data},prior);
     } catch {
       const song = videoSong(video);
-      return old.get(video) || {video, songId:song.id, song, kind:'review'};
+      return partial[i]=old.get(video) || {video, songId:song.id, song, kind:'review'};
     } finally {
       finished++;
+      if(finished===1||finished%20===0)onPage?.(partial.filter(Boolean),name);
       if (status?.isConnected) status.textContent = '正在整理曲目，已處理 '+finished+' / '+ids.length+' 部';
     }
   });
@@ -173,15 +175,194 @@ function formatSyncTime(value){if(!value)return '尚未同步';const d=new Date(
 function playlistImportPanel(){return `<section class="playlist-import panel"><div><div class="eyebrow">YOUTUBE PLAYLIST</div><h2>匯入自己的歌單</h2><p class="flow">貼上公開或不公開連結的 YouTube 歌單。之後回到這一頁，音葉會檢查新增、移除與排序變化。</p></div><form id="playlistImportForm"><label class="input-label" for="playlistUrl">YouTube 歌單網址</label><div class="playlist-form-row"><input class="field" id="playlistUrl" name="url" inputmode="url" required maxlength="500" placeholder="https://www.youtube.com/playlist?list=..."><button class="primary">匯入歌單</button></div><label class="input-label" for="playlistName">自訂名稱（可略過）</label><input class="field" id="playlistName" name="name" maxlength="80" placeholder="例如：最近最常聽的 J-POP"><p class="form-note">私人歌單無法由播放器讀取；YouTube 自動混合歌單（網址含 RD）內容會持續漂移，因此不納入匯入。</p><div id="playlistImportStatus" role="status"></div></form></section>`}
 
 function playlistCover(p){const first=(p.items||[]).find(i=>i.kind==='music')||(p.items||[])[0];return first?`<img src="https://i.ytimg.com/vi/${esc(first.video)}/hqdefault.jpg" alt="" loading="lazy">`:`<span>${ic('list',34)}</span>`}
-function playlistCard(p){const count=(p.items||[]).filter(i=>i.kind==='music').length,review=(p.items||[]).filter(i=>i.kind==='review').length;return `<a class="playlist-card" href="#playlists/${encodeURIComponent(p.id)}"><span class="playlist-cover">${playlistCover(p)}</span><span><strong>${esc(p.name)}</strong><small>${count} 首可學習${review?' · '+review+' 部待確認':''}</small><small>${esc(formatSyncTime(p.syncedAt))}</small></span>${ic('back',18)}</a>`}
+function playlistCard(p){const count=(p.items||[]).filter(i=>i.kind==='music').length,review=(p.items||[]).filter(i=>i.kind==='review').length;return `<a class="playlist-card" href="#playlists/${encodeURIComponent(p.id)}"><span class="playlist-cover">${playlistCover(p)}</span><span><strong>${esc(p.name)}</strong><small>${count} 首歌曲${review?' · '+review+' 部待確認':''}</small><small>${esc(formatSyncTime(p.syncedAt))}</small></span>${ic('back',18)}</a>`}
 
 function playlistPage(id=''){
+  const relevant=id?[playlistById(id)].filter(Boolean):userPlaylists;
+  if(relevant.length){
+    const index=playlistIndex();
+    if(relevant.map(list=>resolveStoredPlaylist(list,index)).some(Boolean))savePlaylists();
+  }
   if(id){const p=playlistById(id);if(!p){main.innerHTML=`<div class="wrap page">${crumb('#playlists','我的歌單')}${empty('list','找不到這份歌單','可重新貼上 YouTube 歌單網址。','#playlists','回到我的歌單')}</div>`;return}playlistDetail(p);if(!playlistSyncing.has(id)&&Date.now()-new Date(p.checkedAt||0).getTime()>10*60*1000)setTimeout(()=>syncYoutubePlaylist(id,true),50);return}
-  main.innerHTML=`<div class="wrap page playlist-page">${crumb()}<div class="page-head"><div class="eyebrow">MY PLAYLISTS</div><h1 class="page-title">用最喜歡的歌單學日文</h1><p class="desc">把日常在聽的 YouTube 歌單，變成自己的 J-POP 學習路線。</p></div>${playlistImportPanel()}<section class="space"><div class="section-head"><h2>已連動的歌單</h2><span class="small">${userPlaylists.length} 份</span></div>${userPlaylists.length?`<div class="playlist-grid">${userPlaylists.map(playlistCard).join('')}</div>`:empty('list','還沒有匯入歌單','貼上 YouTube 歌單網址後，音葉會先核對影片並整理成可學習歌曲。')}</section><p class="source-note">歌單資料目前保存在此瀏覽器。每次開啟歌單頁會自動檢查一次；網站關閉期間的背景同步需在後續版本加入帳號與伺服器排程。</p></div>`;
+  main.innerHTML=`<div class="wrap page playlist-page">${crumb()}<div class="page-head"><div class="eyebrow">MY PLAYLISTS</div><h1 class="page-title">用最喜歡的歌單學日文</h1><p class="desc">把日常在聽的 YouTube 歌單，變成自己的 J-POP 學習路線。</p></div>${playlistImportPanel()}<section class="space"><div class="section-head"><h2>已連動的歌單</h2><span class="small">${userPlaylists.length} 份</span></div>${userPlaylists.length?`<div class="playlist-grid">${userPlaylists.map(playlistCard).join('')}</div>`:empty('list','還沒有匯入歌單','貼上 YouTube 歌單網址後，音葉會先核對影片並整理成可學習歌曲。')}</section><p class="source-note">歌單資料目前保存在此瀏覽器。開啟歌單時會重新比對站內曲庫，並定期檢查 YouTube 是否有更新。</p></div>`;
 }
 
-function playlistRow(p,item){const s=playlistSong(item);if(!s)return '';const learn=item.kind==='music';return `<article class="playlist-song ${learn?'':'needs-review'}"><img src="https://i.ytimg.com/vi/${esc(item.video)}/hqdefault.jpg" alt="" loading="lazy"><div><h3 lang="ja">${learn?`<a href="${songHref(s.id)}">${esc(s.title)}</a>`:esc(s.title)}</h3><p>${esc(s.artist||'尚未辨識歌手')}</p></div><div class="playlist-song-actions">${learn?`<a class="softbtn" href="${songHref(s.id)}">開始學習</a>`:`<span class="review-tag">待確認</span><button class="outline" data-action="playlistApprove" data-playlist="${esc(p.id)}" data-video="${esc(item.video)}">這是歌曲</button>`}</div></article>`}
-function playlistDetail(p){const music=(p.items||[]).filter(i=>i.kind==='music'),review=(p.items||[]).filter(i=>i.kind==='review'),blocked=(p.items||[]).filter(i=>i.kind==='blocked');main.innerHTML=`<div class="wrap page playlist-page">${crumb('#playlists','我的歌單')}<section class="playlist-head"><div><div class="eyebrow">YOUTUBE PLAYLIST</div><h1 class="page-title">${esc(p.name)}</h1><p class="desc">${music.length} 首可學習${review.length?' · '+review.length+' 部待確認':''}</p><p class="small">${esc(formatSyncTime(p.syncedAt))}</p></div><div class="actions"><a class="outline" href="${playlistUrl(p.id)}" target="_blank" rel="noopener noreferrer">在 YouTube 開啟 ${ic('external',14)}</a><button class="primary" data-action="playlistSync" data-playlist="${esc(p.id)}" ${playlistSyncing.has(p.id)?'disabled':''}>${ic('refresh',16)}${playlistSyncing.has(p.id)?'同步中…':'立即同步'}</button></div></section><div id="playlistSyncStatus" class="sync-message" role="status">${esc(p.message||'')}</div>${music.length?`<div class="playlist-songs">${music.map(i=>playlistRow(p,i)).join('')}</div>`:empty('music','尚未找到可學習歌曲','同步後，確認為歌曲的影片會出現在這裡。')}${review.length?`<details class="review-panel space" open><summary>需要你確認 · ${review.length} 部</summary><p class="small">音葉無法從影片標題確定這些內容是否為歌曲，因此不會直接混進學習清單。</p><div class="playlist-songs">${review.map(i=>playlistRow(p,i)).join('')}</div></details>`:''}${blocked.length?`<details class="review-panel space"><summary>已排除的非音樂內容 · ${blocked.length} 部</summary><div class="playlist-songs blocked">${blocked.map(i=>playlistRow(p,{...i,kind:'review'})).join('')}</div></details>`:''}<div class="danger-zone"><button class="text-btn" data-action="playlistDelete" data-playlist="${esc(p.id)}">移除這份歌單</button></div></div>`}
+function playlistRow(p,item,cues){
+  const s=playlistSong(item);
+  if(!s)return '';
+  const learn=item.kind==='music', alternate=getSong(item.alternateId);
+  const other=learn&&alternate&&hasTiming(alternate)?alternate:null;
+  const cached=cues[s.video]||cues[verifiedAudio(s)];
+  const timed=learn&&(hasTiming(s)||cached?.expires>Date.now()&&cached.rows?.length&&validTimeline(cached.rows,cached.end));
+  const reading=imported[s.id]?.text||onlineLines[s.id]?.lines?.length||s.readingRecord?.record||
+    window.OTOHA_READING_IDS?.[artistOf(s.artist)?.name||s.artist]?.[s.title];
+  const label=timed?'已配對逐句歌詞':reading?'已收錄歌詞':item.matchId?'已收錄歌曲':'';
+  const swapped=item.songId!==item.song?.id&&s.video!==item.video&&verifiedAudio(s)!==item.video;
+  const keys=[s.title,s.artist,...(s.titleAliases||[]),artistOf(s.artist)?.latin,item.uploadTitle,item.channel,other?.title,other?.artist];
+  return `<article class="playlist-song ${learn?'':'needs-review'}" data-song="${esc(s.id)}"
+    data-filter="${esc(keys.map(playlistKey).join(' '))}" data-timed="${timed?'direct':other?'other':''}">
+    <a class="playlist-thumb" href="https://www.youtube.com/watch?v=${esc(item.video)}" target="_blank" rel="noopener noreferrer" aria-label="在 YouTube 開啟歌單影片">
+      <img src="https://i.ytimg.com/vi/${esc(item.video)}/hqdefault.jpg" alt="" loading="lazy"></a>
+    <div><h3 lang="ja">${learn?`<a href="${songHref(s.id)}">${esc(s.title)}</a>`:esc(s.title)}</h3>
+      <p>${esc(s.artist||'尚未辨識歌手')}${swapped?' · 站內版本':''}</p>
+      ${learn?`<span class="playlist-pair">${label}</span>`:''}
+      ${other?`<a class="playlist-other" href="${songHref(other.id)}">跟唱其他版本 · ${esc(other.artist)}〈${esc(other.title)}〉</a>`:''}
+    </div>
+    <div class="playlist-song-actions">${learn?`<a class="softbtn" href="${songHref(s.id)}">${timed?'逐句跟唱':other?'開啟歌單版本':'開啟歌曲'}</a>`:
+      `<span class="review-tag">待確認</span><button class="outline" data-action="playlistApprove" data-playlist="${esc(p.id)}" data-video="${esc(item.video)}">這是歌曲</button>`}</div>
+  </article>`;
+}
+
+// Background probes are opportunistic. Navigating to a song never queues
+// behind other playlist rows, and re-rendering cannot reset the rate budget.
+const playlistProbes=new Map(),playlistFilters=new Map();
+let playlistBudget=[],playlistActive=0,stopPlaylistProbes=()=>{};
+async function probePlaylistSong(s){
+  const pair=window.MV_LYRIC_PAIRS?.[s.video]||window.MV_LYRIC_PAIRS?.[verifiedAudio(s)];
+  const reading=s.readingRecord?.record||window.OTOHA_READING_IDS?.[artistOf(s.artist)?.name||s.artist]?.[s.title];
+  const record=pair?.record||reading;
+  let textFound=false;
+  if(record){
+    if(Date.now()<lyricRetryAt)return '';
+    const data=await syncJSON('https://lrclib.net/api/get/'+record,4000);
+    if(data?.id!==record||data.instrumental||!/[ぁ-ヿ]/.test(data.plainLyrics||data.syncedLyrics))return '';
+    if(pair)return data.trackName===pair.title&&data.artistName===pair.artist?'lyrics':'';
+    const profile=artistOf(s.artist);
+    textFound=shortVersions([s.title,s.readingRecord?.trackName,...(s.titleAliases||[])]).includes(norm(data.trackName))&&
+      shortVersions([s.artist,s.readingRecord?.artistName,profile?.latin,...(profile?.aliases||[])]).includes(norm(data.artistName));
+  }
+  if(!s.title||s.title==='YouTube 影片')return '';
+  const id=s.video||verifiedAudio(s);
+  if(id){
+    const data=await fetchVideoSources(s,id);
+    if(data?.video?.id===id&&lookupSheet(data,null)?.verified)return 'timed';
+  }
+  if(textFound)return 'lyrics';
+  if(versionSensitive(s)||!s.artist||Date.now()<lyricRetryAt)return '';
+  const uta=/^https:\/\/www\.uta-net\.com\/song\/(\d+)\/$/.exec(s.lyricUrl||'')?.[1]||'';
+  const result=await lyricSourceRecords(s,uta);
+  const artist=artistOf(s.artist);
+  const titles=shortVersions([s.title,...(s.titleAliases||[])]),artists=shortVersions([s.artist,artist?.name,artist?.latin,...(artist?.aliases||[]),...(s.artistAliases||[])]);
+  return result?.records?.some(r=>!r.instrumental&&titles.includes(norm(r.trackName))&&artists.includes(norm(r.artistName))&&
+    /[ぁ-ヿ]/.test(r.plainLyrics||r.syncedLyrics))?'lyrics':'';
+}
+
+function preparePlaylistRows(root){
+  const rows=[...root.querySelectorAll('.playlist-song')];
+  const search=root.querySelector('input[type="search"]'),filter=root.querySelector('input[type="checkbox"]');
+  const queue=new Set();
+  let observer,resume,closed=false;
+  function apply(){
+    const id=root.dataset.playlistView;
+    if(search.value||filter.checked)playlistFilters.set(id,{query:search.value,only:filter.checked});
+    else playlistFilters.delete(id);
+    const query=search.value.trim().split(/\s+/).map(playlistKey);
+    let count=0;
+    for(const row of rows){
+      row.hidden=(filter.checked&&!row.dataset.timed)||!query.every(key=>row.dataset.filter.includes(key));
+      if(!row.hidden)count++;
+    }
+    for(const panel of root.parentElement.querySelectorAll('.review-panel'))panel.hidden=!!search.value.trim()||filter.checked;
+    root.querySelector('output').textContent=count+' / '+rows.length+' 首';
+    root.querySelector('.playlist-none').hidden=!!count;
+  }
+  search.oninput=filter.onchange=apply;
+  apply();
+  function show(row,status){
+    if(closed||!root.isConnected||!status||row.dataset.timed==='direct')return;
+    if(status==='timed'){
+      row.dataset.timed='direct';
+      row.querySelector('.softbtn').textContent='逐句跟唱';
+      row.querySelector('.playlist-pair').textContent='已配對逐句歌詞';
+      if(filter.checked)apply();
+    }else row.querySelector('.playlist-pair').textContent='已找到歌詞';
+  }
+  function pump(){
+    if(closed||!root.isConnected||document.hidden||navigator.onLine===false)return;
+    clearTimeout(resume);
+    playlistBudget=playlistBudget.filter(t=>Date.now()-t<60000);
+    while(queue.size&&playlistActive<2&&playlistBudget.length<10){
+      const row=queue.values().next().value;
+      queue.delete(row);
+      const s=getSong(row.dataset.song);
+      if(!s||row.hidden||imported[s.id]?.text)continue;
+      const key=s.id+'|'+(s.video||'')+'|'+(verifiedAudio(s)||'');
+      const hit=playlistProbes.get(key);
+      if(hit&&hit.until>Date.now()){
+        hit.task.then(status=>show(row,status));
+        continue;
+      }
+      playlistBudget.push(Date.now());
+      playlistActive++;
+      const entry={until:Date.now()+90000};
+      if(playlistProbes.size>=48)playlistProbes.delete(playlistProbes.keys().next().value);
+      playlistProbes.set(key,entry);
+      entry.task=probePlaylistSong(s).catch(()=>'').then(status=>{
+        if(!status)entry.until=Date.now()+15000;
+        return status;
+      }).finally(()=>{playlistActive--;pump()});
+      entry.task.then(status=>show(row,status));
+    }
+    if(queue.size){
+      // Another view can still have a request in flight after a re-render.
+      const delay=playlistBudget.length>=10?60010-(Date.now()-playlistBudget[0]):600;
+      resume=setTimeout(pump,Math.max(100,delay));
+    }
+  }
+  function prioritize(event){
+    const row=event.target.closest('.playlist-song');
+    if(!row||row.contains(event.relatedTarget))return;
+    const rest=[...queue];queue.clear();queue.add(row);rest.forEach(r=>queue.add(r));pump();
+  }
+  root.onmouseover=prioritize;
+  root.addEventListener('focusin',prioritize);
+  if('IntersectionObserver' in window&&!navigator.connection?.saveData){
+    observer=new IntersectionObserver(entries=>{
+      for(const e of entries)if(e.isIntersecting)queue.add(e.target);else queue.delete(e.target);
+      pump();
+    },{rootMargin:'70px'});
+    rows.forEach(row=>observer.observe(row));
+  }
+  window.addEventListener('online',pump);
+  document.addEventListener('visibilitychange',pump);
+  stopPlaylistProbes=()=>{
+    closed=true;clearTimeout(resume);observer?.disconnect();queue.clear();
+    window.removeEventListener('online',pump);
+    document.removeEventListener('visibilitychange',pump);
+    stopPlaylistProbes=()=>{};
+  };
+}
+window.addEventListener('hashchange',()=>stopPlaylistProbes());
+
+function playlistDetail(p){
+  const items=p.items||[],music=items.filter(i=>i.kind==='music'),review=items.filter(i=>i.kind==='review'),blocked=items.filter(i=>i.kind==='blocked');
+  const cues=read('verified-cues',{}),busy=playlistSyncing.has(p.id);
+  const old=main.querySelector('[data-playlist-view]');
+  const keep=old?.dataset.playlistView===p.id;
+  const {query='',only=false}=playlistFilters.get(p.id)||{};
+  const focused=keep&&old.querySelector('input[type="search"]')===document.activeElement;
+  stopPlaylistProbes();
+  main.innerHTML=`<div class="wrap page playlist-page">${crumb('#playlists','我的歌單')}
+    <section class="playlist-head"><div><div class="eyebrow">YOUTUBE PLAYLIST</div>
+    <h1 class="page-title">${esc(p.name)}</h1><p class="desc">${music.length} 首歌曲${review.length?' · '+review.length+' 部待確認':''}</p><p class="small">${esc(formatSyncTime(p.syncedAt))}</p></div>
+    <div class="actions"><a class="outline" href="${playlistUrl(p.id)}" target="_blank" rel="noopener noreferrer">在 YouTube 開啟 ${ic('external',14)}</a>
+    <button class="primary" data-action="playlistSync" data-playlist="${esc(p.id)}" ${busy?'disabled':''}>${ic('refresh',16)}${busy?'同步中…':'立即同步'}</button></div></section>
+    <div id="playlistSyncStatus" class="sync-message" role="status">${esc(p.message||'')}</div>
+    ${music.length?`<section data-playlist-view="${esc(p.id)}">
+      <div class="playlist-tools"><input class="field" aria-label="搜尋歌單" type="search" value="${esc(query)}" placeholder="搜尋歌單中的歌名或歌手">
+      <label><input type="checkbox" ${only?'checked':''}> 只看有逐句跟唱的歌曲</label><output></output></div>
+      <p class="playlist-none small" hidden>找不到符合條件的歌曲，試試其他關鍵字或取消篩選。</p>
+      <div class="playlist-songs">${music.map(i=>playlistRow(p,i,cues)).join('')}</div>
+    </section>`:empty('music','尚未找到可學習歌曲','同步後，確認為歌曲的影片會出現在這裡。')}
+    ${review.length?`<details class="review-panel space" open><summary>需要你確認 · ${review.length} 部</summary>
+      <div class="playlist-songs">${review.map(i=>playlistRow(p,i,cues)).join('')}</div></details>`:''}
+    ${blocked.length?`<details class="review-panel space"><summary>已排除的非音樂內容 · ${blocked.length} 部</summary>
+      <div class="playlist-songs blocked">${blocked.map(i=>playlistRow(p,{...i,kind:'review'},cues)).join('')}</div></details>`:''}
+    <div class="danger-zone"><button class="text-btn" data-action="playlistDelete" data-playlist="${esc(p.id)}">移除這份歌單</button></div></div>`;
+  const view=main.querySelector('[data-playlist-view]');
+  if(view)preparePlaylistRows(view);
+  if(view&&focused)view.querySelector('input[type="search"]').focus({preventScroll:true});
+}
 
 async function importYoutubePlaylist(form){
   const f=new FormData(form),id=parsePlaylistId(String(f.get('url')||'')),status=document.querySelector('#playlistImportStatus'),button=form.querySelector('button');
@@ -205,10 +386,10 @@ async function importYoutubePlaylist(form){
     const result=await playlistDetails(id,[],(items,name)=>{
       checkpoint(items,name);
       if(form.isConnected)location.hash='#playlists/'+encodeURIComponent(id);
-      if(route==='playlists'&&routeArg===id)playlistDetail(p);
+      if(route==='playlists'&&routeArg===id&&playlistById(id)===p)playlistDetail(p);
     });
     checkpoint(result.items,result.name);
-    p.syncedAt=p.checkedAt;
+    if(!result.backup)p.syncedAt=p.checkedAt;
     p.message=playlistResultMessage(result);
     savePlaylists();
     if(form.isConnected)location.hash='#playlists/'+encodeURIComponent(id);
@@ -223,19 +404,34 @@ async function importYoutubePlaylist(form){
 }
 
 function playlistResultMessage(result){
+  if(result.retained)return 'YouTube 暫時未提供最新歌單。已保留原有曲目，仍可搜尋和跟唱。';
   return '已讀取 '+result.items.length+' 部影片。'+(result.skipped?'略過 '+result.skipped+' 個無法使用的項目。':'')+
     (result.partial?'目前僅能確認部分曲目，可按「立即同步」再讀取。':'');
 }
 
+function mergePlaylistPage(fresh,previous){
+  // Only a complete server listing proves a removal. Count occurrences so
+  // that the second copy of a track survives a truncated page.
+  const remaining=new Map();
+  for(const {video} of fresh)remaining.set(video,(remaining.get(video)||0)+1);
+  const unseen=previous.filter(({video})=>{
+    const n=remaining.get(video)||0;
+    if(!n)return true;
+    remaining.set(video,n-1);
+    return false;
+  });
+  return [...fresh,...unseen];
+}
+
 async function syncYoutubePlaylist(id,silent=false){
-  const p=playlistById(id);if(!p||playlistSyncing.has(id))return;playlistSyncing.add(id);if(route==='playlists'&&routeArg===id)playlistDetail(p);
+  const p=playlistById(id);if(!p||playlistSyncing.has(id))return;playlistSyncing.add(id);if(route==='playlists'&&routeArg===id&&playlistById(id)===p)playlistDetail(p);
   try{
     const old=p.items||[],result=await playlistDetails(id,old);
-    const after=new Set(result.items.map(item=>item.video));
-    p.items=result.partial?[...result.items,...old.filter(item=>!after.has(item.video))]:result.items;
-    p.syncedAt=new Date().toISOString();p.checkedAt=p.syncedAt;
+    if(playlistById(id)!==p)return;
+    p.items=result.partial?mergePlaylistPage(result.items,old):result.items;
+    p.checkedAt=new Date().toISOString();if(!result.retained&&!result.backup)p.syncedAt=p.checkedAt;
     p.message=playlistResultMessage(result);savePlaylists();
-  }catch(e){p.checkedAt=new Date().toISOString();p.message='同步失敗：'+(e.message||'請稍後重試。');savePlaylists();if(!silent)notice('歌單同步失敗，請稍後重試。')}finally{playlistSyncing.delete(id);if(route==='playlists'&&routeArg===id)playlistDetail(p)}
+  }catch(e){if(playlistById(id)!==p)return;p.checkedAt=new Date().toISOString();p.message='暫時無法更新 YouTube 清單，已保留原有曲目。';savePlaylists();if(!silent)notice('歌單同步失敗，請稍後重試。')}finally{playlistSyncing.delete(id);if(route==='playlists'&&routeArg===id&&playlistById(id)===p)playlistDetail(p)}
 }
 function approvePlaylistItem(id,video){const p=playlistById(id),item=p?.items?.find(i=>i.video===video);if(!item)return;item.kind='music';p.message='已將〈'+(playlistSong(item)?.title||'這部影片')+'〉加入學習歌單。';savePlaylists();playlistDetail(p)}
-function deleteYoutubePlaylist(id){const p=playlistById(id);if(!p||!confirm('確定要移除「'+p.name+'」？歌曲筆記與收藏不會一併刪除。'))return;userPlaylists=userPlaylists.filter(x=>x.id!==id);savePlaylists();location.hash='#playlists'}
+function deleteYoutubePlaylist(id){const p=playlistById(id);if(!p||!confirm('確定要移除「'+p.name+'」？歌曲筆記與收藏不會一併刪除。'))return;playlistFilters.delete(id);userPlaylists=userPlaylists.filter(x=>x.id!==id);savePlaylists();location.hash='#playlists'}

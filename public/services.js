@@ -205,6 +205,22 @@ function musicSourceURL(song,mode,params={}){
   for(const artist of new Set([song.artist,a?.latin,...(song.artistAliases||[]),...(a?.aliases||[])].filter(Boolean)))query.append('artist',artist);
   return query;
 }
+// Share successful and in-flight lookups with playlist previews. Empty and
+// rejected lookups are never kept as answers, so the next attempt can recover.
+const warmLyrics=new Map();
+function lyricSourceRecords(song,uta=''){
+  const url='/api/music-sources?'+musicSourceURL(song,'lyrics',{uta});
+  const hit=warmLyrics.get(url);
+  if(hit&&hit.until>Date.now())return hit.request;
+  const entry={until:Date.now()+120000};
+  if(warmLyrics.size>=32)warmLyrics.delete(warmLyrics.keys().next().value);
+  warmLyrics.set(url,entry);
+  entry.request=fetchJSON(url,9000).then(result=>{
+    if(!result?.records?.length&&warmLyrics.get(url)===entry)warmLyrics.delete(url);
+    return result;
+  }).catch(error=>{if(warmLyrics.get(url)===entry)warmLyrics.delete(url);throw error});
+  return entry.request;
+}
 function getLyrics(song){
   if(lyricsInFlight.has(song.id))return lyricsInFlight.get(song.id);
   const initialAliases=(song.titleAliases||[]).length;
@@ -252,8 +268,7 @@ const path=(p,v)=>base+p+'?'+new URLSearchParams(v);
 const lookupNames=[...new Set([name,...(s.titleAliases||[])].filter(Boolean))].slice(0,4);
 const lookupArtists=[...new Set([artist,profile?.latin,...(s.artistAliases||[])].filter(Boolean))].slice(0,3);
 const uta=/^https:\/\/www\.uta-net\.com\/song\/(\d+)\/$/.exec(s.lyricUrl||'')?.[1]||'';
-const query = musicSourceURL(s, 'lyrics', {uta});
-const server = await fetchJSON('/api/music-sources?' + query, 9000).catch(() => null);
+const server = await lyricSourceRecords(s,uta).catch(()=>null);
 const names = shortVersions(lookupNames);
 const artists = shortVersions([...lookupArtists, profile?.name, ...(profile?.aliases || [])]);
 const album = norm(s.album), duration = Number(s.duration) || 0;

@@ -35,29 +35,33 @@ function songSourceQuery(song,id,mode){
   for(const name of new Set([song.artist,artist?.name,artist?.latin,...(song.artistAliases||[]),...(artist?.aliases||[])]))if(name)query.append('artist',name);
   return '/api/song?'+query;
 }
-function prepareSources(song,id,reference=Promise.resolve(null),refresh=false){
-  if(!id)return null;
+function fetchVideoSources(song,id,refresh=false){
   const url=songSourceQuery(song,id,'video');
   let cached=warmSongs.get(url);
   if(refresh||!cached||cached.expires<Date.now()){
     cached={expires:Date.now()+120000};
     cached.task=fetchJSON(url,10500).catch(()=>null).then(data=>{
-      if(!data?.video||(!data.record&&!data.cues?.length))warmSongs.delete(url);
+      if((data?.video?.id!==id||(!data.record&&!data.cues?.length))&&warmSongs.get(url)===cached)warmSongs.delete(url);
       return data;
     });
     if(warmSongs.size>=50)warmSongs.delete(warmSongs.keys().next().value);
     warmSongs.set(url,cached);
   }
+  return cached.task;
+}
+function prepareSources(song,id,reference=Promise.resolve(null),refresh=false){
+  if(!id)return null;
+  const inspection=fetchVideoSources(song,id,refresh);
   const profile=window.MV_LYRIC_PAIRS?.[id]||nanProfiles[id]||window.OTOHA_CUE_PROFILES?.[id];
   const load=async()=>{
     const ref=await reference;
     if(profile){
       const sheet=await autoVersionSheet(song,id,ref,profile.seconds);
-      if(sheet)return {sheet,seconds:profile.seconds,metadata:{title:song.title},inspected:cached.task};
+      if(sheet)return {sheet,seconds:profile.seconds,metadata:{title:song.title},inspected:inspection};
     }
-    const data=await cached.task;
+    const data=await inspection;
     if(data?.video?.id!==id)return null;
-    const sheet=lookupSheet(data,ref);
+    const sheet=lookupSheet(data,ref?.captionsOnly?null:ref);
     return {sheet,seconds:data.video.seconds,metadata:{title:data.video.title},video:data.video};
   };
   return {task:load().catch(()=>null)};
@@ -66,7 +70,8 @@ function verifiedAudio(song){
   return song.audioVideo||window.OTOHA_AUDIO_BY_SONG?.[song.id]||learnedRecordings[song.id]?.video||window.OTOHA_MEDIA_CATALOG?.[song.video]?.audioVideo;
 }
 function versionSensitive(song){
-  return /(?:\blive\b|\bremix\b|\bcover(?:ed)?\b|\bacoustic\b|歌ってみた|弾き語り|カバー|ライブ版)/i.test([song.title,song.artist,song.uploadTitle].filter(Boolean).join(' '));
+  if(song.playlistVariant)return true;
+  return /(?:\blive\b|\bremix\b|\bcover(?:ed)?\b|\bacoustic\b|\bkaraoke\b|\binstrumental\b|\bmashup\b|\bmedley\b|\bslowed\b|\bsped up\b|翻唱|歌ってみた|弾き語り|カバー|ライブ版)/i.test([song.title,song.artist,song.uploadTitle].filter(Boolean).join(' '));
 }
 function stopSing(){if(singSession)singSession.destroy();singSession=null;}
 function startSing(id){
@@ -401,6 +406,12 @@ class SingPage{
     const s=this.s,own=imported[s.id]?.text;
     if(own&&!preferOnline.has(s.id))return {...parseLyricSheet(own),own:true};
     if(onlineLines[s.id])return onlineLines[s.id];
+    const saved=read('verified-cues',{})[this.id];
+    if(!this.file&&!this.retrying&&saved?.expires>Date.now()&&saved.rows?.length&&validTimeline(saved.rows,saved.end)){
+      // Only use this text as a reference. applySheet still checks the actual
+      // playback duration and exact video before enabling any seek targets.
+      return {...saved,lines:saved.rows.map(row=>({...analyze(row.jp),t:row.t}))};
+    }
     const pairs=window.MV_LYRIC_PAIRS||{};
     for(const pinned of new Set([pairs[this.base],pairs[verifiedAudio(s)]])){
       if(!pinned)continue;
@@ -412,7 +423,18 @@ class SingPage{
         }
       }catch{}
     }
-    try{const sheet=await getLyrics(s);if(sheet)onlineLines[s.id]=sheet;return sheet}catch{return null}
+    const lyrics=getLyrics(s).catch(()=>null);
+    let sheet;
+    if(this.id&&!this.file&&s.id.startsWith('yt-')){
+      // A matching upload may already have timed Japanese lyrics while the
+      // name search is still trying localized titles. Share the preflight.
+      const video=this.id;
+      const inspected=fetchVideoSources(s,video).then(data=>
+        data?.video?.id===video?lookupSheet(data,null):null).catch(()=>null);
+      sheet=await Promise.race([lyrics.then(value=>value||inspected),inspected.then(value=>value||lyrics)]);
+    }else sheet=await lyrics;
+    if(sheet&&!sheet.captionsOnly)onlineLines[s.id]=sheet;
+    return sheet;
   }
   scheduleSheetRetry(){
     if(this.sheetRetryCount>=2)return;
