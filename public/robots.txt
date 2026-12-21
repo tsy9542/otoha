@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://otoha-jpop-studio.tsy9542.workers.dev/sitemap.xml
