@@ -1,5 +1,7 @@
 # 音葉 OTOHA ｜ J-POP 日文學習室
 
+[支持這個專案](https://sponsor.madebyseren.com/support?project=otoha)
+
 從喜歡的歌開始學日文。搜尋歌手、專輯或歌曲，或貼上 YouTube 連結，就能在同一頁播放音樂、逐句跟唱、查詞形與文法，並保存自己的學習筆記。
 
 **[開啟音葉](https://otoha-jpop-studio.tsy9542.workers.dev/)** · [試唱〈リビングデッド〉](https://otoha-jpop-studio.tsy9542.workers.dev/#sing/work-387282) · [系統架構](#系統架構) · [逐句同步](#逐句同步) · [背景修復](#背景修復) · [本機開發](#本機開發)
