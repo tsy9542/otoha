@@ -33,12 +33,34 @@ function resultRow(s,requestedVideo=''){
 }
 function empty(icon,title,description,link='',label=''){return `<div class="empty">${ic(icon,29)}<h3>${esc(title)}</h3><p>${esc(description)}</p>${link?`<a class="primary" href="${link}">${esc(label)}</a>`:''}</div>`}
 
-// Keep only the last list's position. A new query starts at the top.
-let currentList, lastList;
+// A song, artist and search can each have their own back/forward entry.
+// The history token is just a number. Do not retain rows, URLs or DOM nodes.
+const listPositions=new Map();
+let currentList,listSequence=0;
+function listPosition(key){
+  const history=window.history;
+  let token=history?.state?.otohaList;
+  const saved=listPositions.get(token);
+  if(saved?.key===key)return saved;
+  const slot={key};
+  token=++listSequence;
+  try{
+    history.replaceState({...history.state,otohaList:token},'');
+    history.scrollRestoration='manual';
+  }catch{
+    // An embedded browser may disallow history state updates.
+    if(listPositions.has(key))return listPositions.get(key);
+    token=key;
+  }
+  if(listPositions.size>=6)listPositions.delete(listPositions.keys().next().value);
+  listPositions.set(token,slot);
+  return slot;
+}
 const pagingControls='<div class="list-progress"><span class="small" id="songCount" role="status"></span><button class="outline" id="libraryMore" hidden>顯示更多歌曲</button></div>';
 function pageResults(list,initial,size=40){
   const filter=main.querySelector('[data-sync-filter]'),more=$('#libraryMore'),count=$('#songCount');
-  const key=viewId,prior=lastList?.key===key?lastList:null;
+  const position=listPosition(viewId);
+  const prior=position.limit?{...position}:null;
   const all=initial.slice();
   let visible=[],limit=prior?.limit||size;
   if(prior)filter.checked=prior.timed;
@@ -91,11 +113,20 @@ function pageResults(list,initial,size=40){
     },
     remember(){
       if(!list.isConnected)return;
-      lastList={key,limit,timed:filter.checked,y:window.scrollY};
+      Object.assign(position,{limit,timed:filter.checked,y:window.scrollY});
     }
   };
   currentList=controller;update();
-  if(prior)requestAnimationFrame(()=>{if(list.isConnected)window.scrollTo(0,prior.y)});
+  if(prior)requestAnimationFrame(()=>{
+    if(!list.isConnected)return;
+    window.scrollTo(0,prior.y);
+    if(prior.focus)list.children[prior.focus.row]?.querySelectorAll('a')[prior.focus.link]?.focus({preventScroll:true});
+  });
+  list.addEventListener('click',event=>{
+    const link=event.target.closest('a'),row=link?.closest('article');
+    if(!row)return;
+    position.focus={row:[...list.children].indexOf(row),link:[...row.querySelectorAll('a')].indexOf(link)};
+  });
   return controller;
 }
 window.onCatalogUpdate=changed=>{

@@ -168,3 +168,24 @@ test('failed asset retries are bounded and do not restart the repairs call',asyn
   assert.equal(patches,1);
   assert.ok(c.localSearch('星野源').length>=80);
 });
+
+test('returning through an artist restores a filtered library entry and isolates a fresh query',()=>{
+  const history={state:{other:true},replaceState(value){this.state=value}};
+  const c=vm.createContext({window:{history},document:{querySelector(){return {}}}});
+  vm.runInContext(read('app.js').split('function library()')[0],c);
+  const position=c.listPosition('library/');
+  Object.assign(position,{limit:120,timed:true,y:4312});
+  const library=history.state;
+  assert.equal(library.other,true);
+  history.state=null;
+  Object.assign(c.listPosition('artists/natori'),{limit:40,timed:false,y:0});
+  history.state=library;
+  assert.equal(c.listPosition('library/'),position);
+  assert.equal(position.limit,120);
+  assert.equal(position.timed,true);
+  assert.equal(position.y,4312);
+  history.state=null;
+  assert.equal(c.listPosition('library/').limit,undefined);
+  for(let i=0;i<12;i++){history.state=null;c.listPosition('search/'+i)}
+  assert.equal(vm.runInContext('listPositions.size',c),6);
+});
