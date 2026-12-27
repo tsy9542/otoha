@@ -79,3 +79,43 @@ test('recording consensus: localized album name and conflicting transcriptions',
     cand(11,'Other',184,1), cand(12,'Other',184,1.1),
   ], info), null);
 });
+
+import { recordingRecord, clockEvidence } from '../worker/song.mjs';
+import { validRecord } from '../worker/repair.mjs';
+test('browser, recording discovery and scheduled checks expand repeated tags and offsets identically',async()=>{
+  const c=client(['timing.js','alignment.js','auto-sync.js']);
+  c.analyze=jp=>({jp});
+  const info={title:'練習',artist:'歌手',album:'練習帳',seconds:34,studio:true,embed:true};
+  const pair={...info,record:17};
+  const r={id:17,duration:34,artistName:info.artist,trackName:info.title,
+    plainLyrics:'いち\nに\nいち',syncedLyrics:'[00:02][00:12]いち\n[00:07]に\n[00:09]\n[00:20]'};
+  const discover=record=>recordingRecord(info,[info.title],[info.artist],[record]);
+  for(const offset of [120,-250,0]){
+    const record={...r,syncedLyrics:'[offset:'+offset+']\n'+r.syncedLyrics};
+    const expected=[2,7,12].map(t=>t-offset/1000);
+    const sheet=c.lookupSheet({record,video:info},null);
+    assert.deepEqual(Array.from(sheet.lines,l=>l.t),expected);
+    assert.deepEqual(Array.from(sheet.gaps),[9-offset/1000]);
+    assert.equal(sheet.end,20-offset/1000);
+    assert.deepEqual(clockEvidence(record,info.seconds,true).cues,expected);
+    assert.equal((await discover(record)).id,17);
+    assert.ok(validRecord(record,pair));
+  }
+  for(const change of [
+    {syncedLyrics:'[offset:2500]\n'+r.syncedLyrics},
+    {syncedLyrics:'[offset:10]\n[offset:20]\n'+r.syncedLyrics},
+    {syncedLyrics:r.syncedLyrics.replace('[00:20]','[00:36]')},
+    {syncedLyrics:r.syncedLyrics.replace('[00:12]','[00:07]')},
+    {syncedLyrics:r.syncedLyrics.replace('[00:07]','[00:01]')},
+    {plainLyrics:'いち\nに'}
+  ]){
+    const record={...r,...change};
+    assert.equal(c.lookupSheet({record,video:info},null),null);
+    assert.equal(await discover(record),null);
+    assert.equal(validRecord(record,pair),false);
+  }
+  const drift={...r,duration:36};
+  assert.ok(c.lookupSheet({record:drift,video:info},null));
+  assert.ok(validRecord(drift,pair));
+  assert.equal(await discover(drift),null);
+});

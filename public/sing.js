@@ -26,6 +26,7 @@ function rememberRecording(song,recording){
   const pair={record:record.id,title:record.trackName,artist:record.artistName,seconds:video.seconds,channelId:video.channelId};
   learnedRecordings[song.id]={video:video.id,pair,expires:Date.now()+7*86400000};
   window.MV_LYRIC_PAIRS[video.id]??=pair;
+  if(typeof catalogChanged==='function')catalogChanged();
   write('recording-sources',Object.fromEntries(Object.entries(learnedRecordings).slice(-100)));
 }
 function songSourceQuery(song,id,mode){
@@ -73,24 +74,31 @@ function versionSensitive(song){
   if(song.playlistVariant)return true;
   return /(?:\blive\b|\bremix\b|\bcover(?:ed)?\b|\bacoustic\b|\bkaraoke\b|\binstrumental\b|\bmashup\b|\bmedley\b|\bslowed\b|\bsped up\b|翻唱|歌ってみた|弾き語り|カバー|ライブ版)/i.test([song.title,song.artist,song.uploadTitle].filter(Boolean).join(' '));
 }
+// Only a catalogued second upload with its own timing qualifies as an audio shortcut.
+function singChoices(s){
+  if(!s.video||!s.id||s.id.startsWith('yt-')||localSessions.has(s.id)||overrides.has(s.id))return false;
+  const audio=verifiedAudio(s);
+  return !!(audio&&audio!==s.video&&window.MV_LYRIC_PAIRS?.[audio]&&!versionSensitive(s));
+}
 function stopSing(){if(singSession)singSession.destroy();singSession=null;}
-function startSing(id){
+function startSing(id,intent=''){
   const s=getSong(id);
   if(!s){
     if(/^yt-[\w-]{11}$/.test(id)){const generic=videoSong(id.slice(3));startSing(generic.id);const session=singSession;metadata(generic.video).then(d=>{if(d&&session===singSession){videoSong(generic.video,d);startSing(id)}});return;}
     if(/^apple-\d+$/.test(id)){main.innerHTML='<div class="wrap page"><p class="loading">正在查詢歌曲…</p></div>';apple('lookup',{id:id.slice(6)}).then(list=>{
       if(route!=='sing'||routeArg!==id)return;
-      const t=list.find(x=>String(x.trackId)===id.slice(6));if(!t)throw Error('missing');const found=mapApple(t);if(found.id===id)startSing(id);else nextHash(songHref(found.id));
+      const t=list.find(x=>String(x.trackId)===id.slice(6));if(!t)throw Error('missing');const found=mapApple(t);if(found.id===id)startSing(id,intent);else nextHash(songHref(found.id));
     }).catch(()=>{if(route==='sing'&&routeArg===id)singMissing()});return;}
     singMissing();return;
   }
-  stopSing();activeSong=s;remember(s);singSession=new SingPage(s);singSession.mount();
+  stopSing();activeSong=s;remember(s);singSession=new SingPage(s,intent);singSession.mount();
 }
 function singMissing(){main.innerHTML=`<div class="wrap page">${crumb()}${empty('disc','目前找不到這首歌','可從曲庫重新選歌。','#library','學習曲庫')}</div>`;}
 class SingPage{
-  constructor(s){
+  constructor(s,intent=''){
     this.s=s.video==='8nT2FEUnx3Y'?{...s,...getSong('work-387282'),id:s.id}:s;s=this.s;this.file=localSessions.get(s.id);
     this.base=matchingVideo(s);this.id=overrides.get(s.id)||this.base;this.offset=0;
+    this.intent=intent==='audio'||intent==='mv'?intent:'';
     this.triedVideos=new Set();this.unavailableVideos=new Set();this.lines=[];this.current=-1;this.loop=-1;this.lock=0;this.closed=false;this.ready=false;
   }
   el(sel){return this.root.querySelector(sel);}
@@ -102,23 +110,35 @@ class SingPage{
     <div class="sing-now"><span class="sing-now-label">${ic('headphones',16)} <span id="nowLabel">準備跟唱</span></span><p id="singNow" lang="ja"></p><p class="romaji" id="nowRoma" lang="ja-Latn"></p><p id="nowZh"></p></div>
     <div class="actions sing-controls"><button class="outline" id="repeat" aria-pressed="false" disabled>${ic('history',16)}單句循環</button><button class="outline" id="prev">上一句</button><button class="outline" id="next">下一句</button></div>
     <div id="mediaMsg" role="status" class="small"></div><div class="sing-sources" id="mediaLinks"></div><input id="mediaFile" type="file" accept="audio/*,video/*" hidden></div> </section>
-    <section class="sing-lyrics-card" aria-label="跟唱歌詞"><div class="sing-rail-head"><h2>跟唱歌詞</h2><span id="syncBadge" class="sing-mode"></span></div><div class="sing-tools">${companionOptions()}<label class="ctrl-label"><input type="checkbox" id="follow" checked>自動捲動</label></div>
-    <div id="singHint" class="sing-hint" role="status"></div><div class="sing-list" id="singList" tabindex="0" aria-label="歌詞清單"></div>
+    <section class="sing-lyrics-card" aria-label="跟唱歌詞"><div class="sing-rail-head"><h2>跟唱歌詞</h2><span id="syncBadge" class="sing-mode"></span></div><div class="sing-tools">${companionOptions()}<label class="ctrl-label"><input type="checkbox" id="follow" checked><span>自動捲動</span></label></div>
+    <div id="singHint" class="sing-hint" role="status">正在準備歌詞…</div><div class="sing-list" id="singList" tabindex="0" aria-label="歌詞清單"></div>
     <div class="sing-sources sing-bottom"><button class="text-btn" id="paste" ${s.lines?'hidden':''}>加入歌詞</button><span id="lyricFrom"></span><span id="originalLyrics"></span></div></section></div>
     </div>`;
     this.root=main.querySelector('.sing-page');this.list=this.el('#singList');
     this.root.addEventListener('click',e=>this.click(e));
+    this.bindFollow();
     this.el('#mediaFile').onchange=e=>{const f=e.target.files?.[0];if(!f)return;if(f.type&&!/^(audio|video)\//.test(f.type)){this.msg('請選擇音訊或影片檔。');return;}localSessions.set(s.id,f);startSing(s.id);};
-    this.onReconnect=()=>{if(!this.closed&&!this.timed){if(this.ready)this.retrySheet();else if(!this.root.classList.contains('is-opening'))startSing(this.s.id)}};
+    this.onReconnect=()=>{if(!this.closed&&!this.timed){if(this.ready)this.retrySheet();else if(!this.root.classList.contains('is-opening'))startSing(this.s.id,this.intent)}};
     window.addEventListener('online',this.onReconnect);
     this.open();
   }
   msg(t){if(!this.closed)this.el('#mediaMsg').textContent=t;}
   async open(){
-    this.refTask=this.reference();
     this.audioBackup=verifiedAudio(this.s);
+    this.primary=this.id;
+    const cached=read('verified-cues',{}),mv=cached[this.primary];
+    const savedMV=mv?.expires>Date.now()&&mv.rows?.length&&validTimeline(mv.rows,mv.end);
+    const audioFirst=singChoices(this.s)&&(this.intent==='audio'||
+      (!this.intent&&!savedMV&&!this.s.preferMV&&!window.MV_LYRIC_PAIRS?.[this.primary]&&
+       !window.OTOHA_CUE_PROFILES?.[this.primary]&&!nanProfiles[this.primary]));
+    if(audioFirst){
+      this.id=this.audioBackup;
+      this.autoAudioTried=true;
+      this.restoreMVIfUntimed=!this.intent;
+    }
+    this.refTask=this.reference(cached);
     if(!this.file&&!overrides.has(this.s.id)){
-      const excluded=new Set([this.id,this.audioBackup].filter(Boolean));
+      const excluded=new Set([this.primary,this.audioBackup].filter(Boolean));
       this.alternatives=()=> (!this.id?addStorefrontAlias(this.s).catch(()=>{}):Promise.resolve()).then(()=>findPlayableVersions(this.s,excluded));
     }
     if(!window.MV_LYRIC_PAIRS?.[this.audioBackup]&&!this.file&&!overrides.has(this.s.id)&&!versionSensitive(this.s)&&this.s.artist&&this.s.title){
@@ -131,9 +151,8 @@ class SingPage{
       const discovery=resolveVideo(this.s);
       const video=await Promise.race([discovery,new Promise(resolve=>setTimeout(()=>resolve(this.id||''),this.id?1500:6500))]);
       if(this.closed)return;
-      this.base=this.id=video;
+      this.primary=this.base=this.id=video;
     }
-    this.primary=this.id;
     if(!this.s.video&&(!this.primary||this.primary===this.s.audioVideo)&&!this.file&&!overrides.has(this.s.id)){
       const primary=this.primary;
       resolveVideo(this.s).then(video=>{
@@ -142,19 +161,8 @@ class SingPage{
         if(!this.root.classList.contains('is-opening'))this.offerDiscoveredMV();
       });
     }
-    this.firstCheck=prepareSources(this.s,this.id,this.refTask);
-    this.videos=[this.id].filter(id=>/^[\w-]{11}$/.test(id||''));
-    if(this.audioBackup&&this.audioBackup!==this.primary)this.videos.push(this.audioBackup);
-    if(this.primary&&this.audioBackup&&this.primary!==this.audioBackup&&window.MV_LYRIC_PAIRS?.[this.audioBackup]&&
-       !window.MV_LYRIC_PAIRS?.[this.primary]&&!window.OTOHA_CUE_PROFILES?.[this.primary]&&
-       !overrides.has(this.s.id)&&!this.file&&!this.s.preferMV){
-      // A slow MV lookup must not block an already matched studio version.
-      const prepared=await Promise.race([this.firstCheck?.task,new Promise(ok=>setTimeout(ok,3200))]);
-      if(this.closed)return;
-      if(!prepared?.sheet){
-        this.videos=[this.audioBackup,this.primary];this.autoAudioTried=true;this.restoreMVIfUntimed=true;
-      }
-    }
+    // Probe just the selected upload. Its alternate stays available on demand or on failure.
+    this.videos=[...new Set([this.id,this.primary,this.audioBackup])].filter(id=>/^[\w-]{11}$/.test(id||''));
     this.attempt=0;this.timer=setInterval(()=>this.tick(),180);this.advance();
   }
   async advance(){
@@ -181,7 +189,9 @@ class SingPage{
         this.confirmedBackup=this.id;
         if(this.closed||attempt!==this.attempt)return;
       }
-      this.preflight=this.id===this.primary&&this.firstCheck?this.firstCheck:prepareSources(this.s,this.id,this.refTask);
+      this.preflight=this.id===this.primary
+        ? (this.primaryCheck??=prepareSources(this.s,this.primary,this.refTask))
+        : prepareSources(this.s,this.id,this.refTask);
       this.probeError=0;
       let yes=await this.probeVideo(this.id,attempt);
       if(!yes&&!this.closed&&attempt===this.attempt&&[0,5].includes(this.probeError)&&navigator.onLine!==false){
@@ -204,7 +214,7 @@ class SingPage{
       if(this.closed||attempt!==this.attempt)return;
     }
     this.id=this.primary;this.msg('');
-    this.preflight=prepareSources(this.s,this.id,this.refTask);
+    this.preflight=this.primaryCheck||prepareSources(this.s,this.id,this.refTask);
     const alternate=this.audioBackup||this.confirmedBackup;
     const extra=alternate&&alternate!==this.id&&!this.restrictedVideos?.has(alternate)?external('https://www.youtube.com/watch?v='+alternate,'在 YouTube 聆聽官方音源'):'';
     const audio=this.isAudio(this.id);
@@ -258,17 +268,20 @@ class SingPage{
     const backup=this.audioBackup;
     const exactRecording=window.MV_LYRIC_PAIRS?.[backup];
     const hasTimedRecording=this.sheet?.url?.startsWith('https://lrclib.net/api/get/')&&validTimeline(this.sheet.lines,this.sheet.end);
-    if(this.ready&&!this.timed&&!this.playing&&this.clock()<1.5&&!this.autoAudioTried&&!this.s?.preferMV&&this.id===this.primary&&backup&&this.videos.includes(backup)&&(exactRecording||hasTimedRecording||this.resolvedRecording)){
+    if(this.ready&&!this.timed&&!this.playing&&this.clock()<1.5&&!this.autoAudioTried&&this.intent!=='mv'&&!overrides.has(this.s.id)&&!this.s.preferMV&&this.id===this.primary&&backup&&this.videos.includes(backup)&&(exactRecording||hasTimedRecording||this.resolvedRecording)){
       this.autoAudioTried=true;this.restoreMVIfUntimed=true;
       this.videos=[backup,this.primary];
       await this.advance();return;
     }
     if(this.discoveredMV)this.offerDiscoveredMV();
-    if(this.restoreMVIfUntimed&&this.ready&&this.id===this.audioBackup&&!this.timed&&!this.playing&&this.videos.includes(this.primary)){
+    if(this.restoreMVIfUntimed&&this.ready&&this.id===this.audioBackup&&!this.timed&&!this.playing&&this.clock()<1.5&&this.videos.includes(this.primary)){
       this.restoreMVIfUntimed=false;await this.advance();return;
     }
+    if(this.ready&&this.timed&&this.id===this.primary&&singChoices(this.s)&&this.videos.includes(backup)){
+      this.el('#mediaLinks').insertAdjacentHTML('beforeend',' <button class="text-btn" data-media="audio">音源跟唱</button>');
+    }
     if(this.ready&&this.id!==this.primary&&this.primary&&!this.unavailableVideos.has(this.primary)&&!this.isAudio(this.primary)){
-      this.el('#mediaLinks').insertAdjacentHTML('beforeend',' <button class="text-btn" data-media="mv">切回官方 MV</button>');
+      this.el('#mediaLinks').insertAdjacentHTML('beforeend',' <button class="text-btn" data-media="mv">觀看官方 MV</button>');
     }
     if(!this.closed&&attempt===this.attempt&&!this.ready){
       await this.showExternalLines(attempt);
@@ -358,11 +371,16 @@ class SingPage{
             this.msg('請在 YouTube 播放器按下播放，再選擇歌詞。');
           },
           onStateChange:async e=>{
-            if(!current())return;
+            if(!current()||(settled&&!passed))return;
             this.playing=e.data===1;
             if(e.data===2&&this.pendingSeek&&performance.now()-this.pendingSeek.at>600){
               // An explicit pause takes priority over an outstanding seek.
               this.pendingSeek=null;this.msg('');
+            }
+            // An embed can advance to another upload after its original clock was checked.
+            if(this.playing&&checkedClock){
+              const liveId=e.target.getVideoData?.()?.video_id;
+              if(liveId&&liveId!==id){this.timed=false;this.advance();return}
             }
             if(this.playing&&!checkedClock){
               const player=e.target;
@@ -402,18 +420,18 @@ class SingPage{
     dialog('連結這首歌的 MV',`<form id="mvForm"><label for="mv" class="input-label">YouTube 影片網址</label><input class="field" id="mv" required maxlength="350" placeholder="https://youtu.be/…"><p class="hint" id="mvError"></p><button class="primary space">使用這支 MV</button></form>`);
     $('#mvForm').onsubmit=e=>{e.preventDefault();const id=vidOf($('#mv').value.trim());if(!id){$('#mvError').textContent='請貼上單支 YouTube 影片網址。';return;}dlg.close();this.setVideo(id)};
   }
-  async reference(){
+  async reference(cached){
     const s=this.s,own=imported[s.id]?.text;
     if(own&&!preferOnline.has(s.id))return {...parseLyricSheet(own),own:true};
     if(onlineLines[s.id])return onlineLines[s.id];
-    const saved=read('verified-cues',{})[this.id];
+    const saved=(cached||read('verified-cues',{}))[this.id];
     if(!this.file&&!this.retrying&&saved?.expires>Date.now()&&saved.rows?.length&&validTimeline(saved.rows,saved.end)){
       // Only use this text as a reference. applySheet still checks the actual
       // playback duration and exact video before enabling any seek targets.
       return {...saved,lines:saved.rows.map(row=>({...analyze(row.jp),t:row.t}))};
     }
     const pairs=window.MV_LYRIC_PAIRS||{};
-    for(const pinned of new Set([pairs[this.base],pairs[verifiedAudio(s)]])){
+    for(const pinned of new Set([pairs[this.id],pairs[this.base],pairs[this.audioBackup]])){
       if(!pinned)continue;
       try{
         const data=await syncJSON('https://lrclib.net/api/get/'+pinned.record,4000);
@@ -509,7 +527,7 @@ class SingPage{
     this.list.hidden=!this.lines.length;
     this.renderRows();
     this.updateNow();
-    this.controls();resumeAnnotations(this.s,this.lines);this.tick();
+    this.controls();this.tick();resumeAnnotations(this.s,this.lines);
   }
   renderRows(){
     currentWords=[];const rows=this.timed?this.lines:this.lines.map(l=>({...l,t:null}));
@@ -534,9 +552,55 @@ class SingPage{
     this.el('#nowRoma').textContent=l&&options.romaji?(readingsCache.get(l.jp)||''):'';
     this.el('#nowZh').textContent=l&&options.meaning?(editorialMeaning(this.s,l)||translations[l.jp]||''):'';
   }
+  bindFollow(){
+    const follow=this.el('#follow');
+    const label=follow.nextElementSibling;
+    const pause=()=>{
+      if(!this.timed||!follow.checked)return;
+      follow.checked=false;label.textContent='回到目前這句';
+    };
+    // Only user gestures stop following. Programmatic scroll and text reflow must not.
+    this.list.addEventListener('wheel',pause,{passive:true});
+    this.list.addEventListener('touchmove',pause,{passive:true});
+    this.list.addEventListener('pointerdown',e=>{if(e.target===this.list&&e.pointerType==='mouse')pause()});
+    this.list.addEventListener('keydown',e=>{
+      if(['PageUp','PageDown','Home','End','ArrowUp','ArrowDown'].includes(e.key))pause();
+    });
+    this.list.addEventListener('click',e=>{if(e.target.closest('details,[data-noteline],[data-word]'))pause()});
+    follow.onchange=()=>{
+      label.textContent=follow.checked?'自動捲動':'回到目前這句';
+      if(follow.checked)this.scrollToLine(this.list.children[this.current],true);
+    };
+  }
+  scrollToLine(row,force=false){
+    if(!row||!this.el('#follow').checked)return;
+    const b=this.list.getBoundingClientRect(),r=row.getBoundingClientRect();
+    if(force||r.top<b.top||r.bottom>b.bottom)this.list.scrollTop+=r.top-b.top-Math.min(b.height*.23,Math.max(0,b.height-r.height));
+  }
+  // Preserve the first visible verse across translation and reading-size changes,
+  // including on browsers without automatic scroll anchoring.
+  keepVerse(change,node){
+    if(!this.list.scrollTop)return change();
+    const rows=this.list.children,top=this.list.getBoundingClientRect().top;
+    if(node&&node.getBoundingClientRect().top>=top)return change();
+    let lo=0,hi=rows.length;
+    while(lo<hi){
+      const mid=(lo+hi)>>>1;
+      // Ignore the last few pixels of the previous verse left by scroll-padding.
+      if(rows[mid].getBoundingClientRect().bottom<=top+16)lo=mid+1;else hi=mid;
+    }
+    const row=rows[lo];
+    if(!row)return change();
+    const before=row.getBoundingClientRect().top-top;
+    change();
+    const gap=row.getBoundingClientRect().top-this.list.getBoundingClientRect().top-before;
+    if(gap)this.list.scrollTop+=gap;
+  }
   highlight(i){
-    this.list.children[this.current]?.removeAttribute('aria-current');this.current=i;const row=this.list.children[i];
-    if(row){row.setAttribute('aria-current','true');const b=this.list.getBoundingClientRect(),r=row.getBoundingClientRect();if(this.el('#follow').checked&&(r.top<b.top||r.bottom>b.bottom))this.list.scrollTop+=r.top-b.top-b.height*.23;}
+    const row=this.list.children[i];
+    this.scrollToLine(row);
+    this.list.children[this.current]?.removeAttribute('aria-current');
+    this.current=i;row?.setAttribute('aria-current','true');
     this.updateNow();this.controls();
   }
   seek(i){
@@ -585,7 +649,7 @@ class SingPage{
       }else{this.seekFallback(pending);return}
     }
     if(this.loop>=0&&(this.media?!this.media.paused:this.playing)){
-      const next=this.lines.find((x,i)=>i>this.loop&&x.t>this.lines[this.loop].t);
+      const next=this.lines[this.loop+1];
       const stop=next?next.t+this.offset:this.end?this.end+this.offset:this.duration();
       if(stop>this.lines[this.loop].t+this.offset&&t>=stop-.07){this.seek(this.loop);return;}
     }
@@ -603,8 +667,17 @@ class SingPage{
     switch(b.id||b.dataset.media){
       case 'prev':this.seek(this.current-1);break;case 'next':this.seek(this.current+1);break;
       case 'repeat':if(this.loop<0){this.loop=Math.max(0,this.current);this.seek(this.loop)}else this.loop=-1;this.controls();break;
-      case 'discovered':this.setVideo(this.discoveredMV);break;case 'mv':this.autoAudioTried=true;this.videos=[this.primary,this.audioBackup].filter(Boolean);this.advance();break;case 'audio':if(this.audioBackup&&this.id!==this.audioBackup){this.autoAudioTried=true;this.videos=[this.audioBackup,this.primary];this.advance()}break;case 'paste':openImport(this.s);break;case 'file':this.el('#mediaFile').click();break;
-      case 'attach':this.attach();break;case 'retry':warmSongs.delete(songSourceQuery(this.s,this.id,'video'));startSing(this.s.id);break;case 'original':localSessions.delete(this.s.id);overrides.delete(this.s.id);startSing(this.s.id);break;
+      case 'discovered':this.setVideo(this.discoveredMV);break;
+      case 'audio':case 'mv':{
+        this.intent=b.dataset.media;
+        this.primaryCheck=null;
+        this.restoreMVIfUntimed=false;this.autoAudioTried=true;
+        const order=this.intent==='audio'?[this.audioBackup,this.primary]:[this.primary,this.audioBackup];
+        this.videos=order.filter(Boolean);
+        this.advance();break;
+      }
+      case 'paste':openImport(this.s);break;case 'file':this.el('#mediaFile').click();break;
+      case 'attach':this.attach();break;case 'retry':warmSongs.delete(songSourceQuery(this.s,this.id,'video'));startSing(this.s.id,this.intent);break;case 'original':localSessions.delete(this.s.id);overrides.delete(this.s.id);startSing(this.s.id);break;
     }
   }
   destroy(){window.removeEventListener('online',this.onReconnect);clearTimeout(this.sheetRetry);this.closed=true;this.sheetTurn=(this.sheetTurn||0)+1;this.cancelProbe?.();clearInterval(this.timer);this.media?.pause();if(this.url)URL.revokeObjectURL(this.url);try{this.yt?.destroy?.()}catch{}}

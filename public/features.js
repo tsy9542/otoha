@@ -39,33 +39,55 @@ function drawLines(s,lines,mode){
     return `<article class="line"><div class="line-top"><div class="lyric" lang="ja">${marked}</div><button class="iconbtn" data-sayline="${i}" aria-label="朗讀第 ${i+1} 句">${ic('volume',16)}</button></div>${lineExtras(s,l,i)}${noteDetails(s,lines,i)}${!s.lines?`<button class="text-btn" data-noteline="${i}">寫下自己的句意</button>`:''}</article>`;
   }).join('');
 }
-function resumeAnnotations(s,lines) {
-  const seq=++annotationPass;
-  const active=()=>annotationPass===seq&&activeSong?.id===s.id;
-  const zhNodes=main.querySelectorAll('[data-zh]'),roNodes=main.querySelectorAll('[data-romaji]');
-  zhNodes.forEach(n=>n.hidden=!options.meaning);roNodes.forEach(n=>n.hidden=!options.romaji);
-  if(!lines.length)return;
-  if(options.romaji&&window.otohaRomanizeLines) {
-    const pending=[...new Set(lines.map(l=>l.jp).filter(x=>!readingsCache.has(x)))];
-    const task=pending.length?window.otohaRomanizeLines(pending).then(arr=>pending.forEach((jp,i)=>{if(arr[i])readingsCache.set(jp,arr[i])})):Promise.resolve();
-    task.catch(()=>{}).then(()=>{
-      if(!active())return;
-      roNodes.forEach(n=>{n.textContent=readingsCache.get(lines[+n.dataset.romaji]?.jp)||'這句暫無可辨識的讀音。';});
-      singSession?.updateNow();
+function keepAnnotationPosition(change,node){
+  if(singSession)singSession.keepVerse(change,node);else change();
+}
+function companionNodes(selector,visible){
+  const nodes=main.querySelectorAll(selector),hidden=!visible;
+  nodes.forEach(n=>{if(n.hidden!==hidden)n.hidden=hidden});
+  return nodes;
+}
+function updateReadings(lines){
+  const nodes=companionNodes('[data-romaji]',options.romaji);
+  if(!options.romaji||!window.otohaRomanizeLines||!nodes.length)return;
+  const pending=[...new Set(lines.map(l=>l.jp).filter(x=>!readingsCache.has(x)))];
+  const task=pending.length?window.otohaRomanizeLines(pending).then(arr=>pending.forEach((jp,i)=>{if(arr[i])readingsCache.set(jp,arr[i])})):Promise.resolve();
+  task.catch(()=>{}).then(()=>{
+    if(!options.romaji||!nodes[0].isConnected)return;
+    keepAnnotationPosition(()=>{
+      nodes.forEach(n=>{
+        const text=readingsCache.get(lines[+n.dataset.romaji]?.jp)||'這句暫無可辨識的讀音。';
+        if(n.textContent!==text)n.textContent=text;
+      });
     });
-  }
-  if(!options.meaning||!window.otohaTranslateRows)return;
+    singSession?.updateNow();
+  });
+}
+function resumeAnnotations(s,lines,translationOnly=false) {
+  const seq=++annotationPass;
+  const active=()=>annotationPass===seq&&activeSong?.id===s.id&&currentLines===lines;
+  if(!translationOnly)updateReadings(lines);
+  const zhNodes=companionNodes('[data-zh]',options.meaning);
+  if(!lines.length||!options.meaning||!window.otohaTranslateRows)return;
   const messages={device:'請啟用裝置翻譯，或填寫自己的中文句意',error:'翻譯暫時無法取得',empty:'這句暫無翻譯',quota:'翻譯服務今日額度已用完',offline:'目前離線，暫無譯文'};
   window.otohaTranslateRows(lines,{
     localOnly: Boolean(options.localTranslation),
+    priority:()=>singSession?.pendingSeek?.i??singSession?.current,
     getKnown:l=>editorialMeaning(s,l)||translations[l.jp]||'',isActive:()=>active()&&options.meaning,
     onLine:(i,text,kind)=>{
       if(!active())return;
       const node=zhNodes[i],l=lines[i];if(!node||!l)return;
       const known=editorialMeaning(s,l);
-      if(text){if(!known)translations[l.jp]=text;node.textContent=known||text;node.classList.toggle('machine',!known);node.title=known?'編寫譯文／個人句意':'機器翻譯 · 可在逐句精讀中填寫自己的句意';}
-      else {node.innerHTML=esc(messages[kind]||'暫無譯文')+' <button class="text-btn" data-retry-trans>重試翻譯</button>';}
-      if(singSession?.current===i)singSession.updateNow();
+      const commit=()=>{
+        if(text){
+          if(!known)translations[l.jp]=text;
+          if(node.textContent!==(known||text))node.textContent=known||text;
+          node.classList.toggle('machine',!known);
+          node.title=known?'編寫譯文／個人句意':'機器翻譯 · 可在逐句精讀中填寫自己的句意';
+        }else node.innerHTML=esc(messages[kind]||'暫無譯文')+' <button class="text-btn" data-retry-trans>重試翻譯</button>';
+        if(singSession?.current===i)singSession.updateNow();
+      };
+      if(kind==='machine'&&!known)keepAnnotationPosition(commit,node);else commit();
     },onStatus:()=>{}
   }).catch(()=>{if(active())zhNodes.forEach(n=>{if(n.textContent==='翻譯載入中…')n.innerHTML='翻譯暫時無法取得 <button class="text-btn" data-retry-trans>重試翻譯</button>'})});
 }
@@ -114,7 +136,12 @@ document.addEventListener('change',e=>{
   const pref=e.target.dataset.pref;
   if(!['meaning','romaji','localTranslation'].includes(pref)||!activeSong)return;
   options[pref]=e.target.checked;write('options',options);
-  resumeAnnotations(activeSong,currentLines);singSession?.updateNow();
+  // Switching the reading overlay must not restart or abort an in-flight translation.
+  keepAnnotationPosition(()=>{
+    if(pref==='romaji')updateReadings(currentLines);
+    else resumeAnnotations(activeSong,currentLines,true);
+  });
+  singSession?.updateNow();
 });
 document.addEventListener('click',async e=>{
   if(e.target.closest('[data-retry-trans]')&&activeSong)resumeAnnotations(activeSong,currentLines);

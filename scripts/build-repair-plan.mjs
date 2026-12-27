@@ -27,6 +27,10 @@ for(const {artists:names,...job} of songs){
   jobs.push(job);
 }
 jobs.sort((a,b)=>a.base<b.base?-1:1);
+const revision=createHash('sha256').update(JSON.stringify({artists,jobs})).digest('hex').slice(0,16);
+const pairs=read('recording-pairs.js').replace(/^window\.OTOHA_CATALOG_REVISION=.*\n/m,'');
+writeFileSync(new URL('../public/recording-pairs.js',import.meta.url),
+  pairs.trimEnd()+`\nwindow.OTOHA_CATALOG_REVISION='${revision}';\n`);
 writeFileSync(new URL('../worker/repair-plan.json',import.meta.url),
-  '{"artists":'+JSON.stringify(artists)+',"jobs":[\n'+jobs.map(j=>JSON.stringify(j)).join(',\n')+'\n]}\n');
+  '{"revision":"'+revision+'","artists":'+JSON.stringify(artists)+',"jobs":[\n'+jobs.map(j=>JSON.stringify(j)).join(',\n')+'\n]}\n');
 console.log('Scheduled songs:',jobs.length);

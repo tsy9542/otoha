@@ -55,13 +55,15 @@ function artistPage(id){
  main.innerHTML=`<div class="wrap page">${crumb('#artists','全部歌手')}${artistSearchBox()}<section class="artist-intro"><div class="artist-image"><img src="${artistCover(a)}" alt="${esc(a.song.title)} 官方影片縮圖"></div><div><span class="eyebrow">${esc(a.latin)}</span><h1 class="page-title" lang="ja">${esc(a.name)}</h1><p>${esc(a.bio)}</p><div class="artist-citations">${a.sources.map(([l,u])=>external(u,l)).join('')}</div></div></section>
  <div class="game-links"><a href="#games/duel/${esc(a.id)}">${ic('shuffle',18)} 愛曲對決</a></div>
  <div class="fan-panel panel">${resourceGroups(a)}</div>
- <div class="section-head"><h2>用${esc(a.name)}的歌學日文</h2><a class="text-btn" href="${queryHref(a.name)}">搜尋更多歌曲</a></div>${syncFilter()}<div class="search-list" id="artistSongList">${songs.map(resultRow).join('')}</div><p class="sync-empty">目前沒有已配對的曲目。</p>${recommendations(a)}${window.OTOHA_LIVE_LINKS[id]?gigPanel(id):''}</div>`;
+ <div class="section-head"><h2>用${esc(a.name)}的歌學日文</h2><a class="text-btn" href="${queryHref(a.name)}">搜尋更多歌曲</a></div>${syncFilter()}<div class="search-list" id="artistSongList"></div><p class="sync-empty">目前沒有已配對的曲目。</p>${pagingControls}${recommendations(a)}${window.OTOHA_LIVE_LINKS[id]?gigPanel(id):''}</div>`;
  const list=document.querySelector('#artistSongList');
- searchApple(a.name).then(items=>{
+ const pager=pageResults(list,songs);
+ const changes=new Set();
+ searchApple(a.name,songs,changes).then(items=>{
    if(!list.isConnected)return;
    const seen=new Set(songs.map(s=>norm(s.title)));
    const extra=items.filter(s=>artistOf(s.artist)?.id===id&&!seen.has(norm(s.title))&&seen.add(norm(s.title)));
-   list.insertAdjacentHTML('beforeend',extra.map(resultRow).join(''));
+   pager.append(extra,changes);
  }).catch(()=>{});
 }
 document.addEventListener('change',e=>{if(e.target.id==='gig-region'){localeMessage='';setGigRegion(e.target.value)}});

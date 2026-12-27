@@ -148,3 +148,113 @@ test('only the matched upload can enable timed seeking and active-line tracking'
   elapsed=3.21;player.tick();
   assert.equal(player.current,2);
 });
+
+test('one temporary lookup per batch; list, notes and catalog changes invalidate safely',()=>{
+  const c=client();
+  const row=video=>({video,songId:'yt-'+video,uploadTitle:'Nostalgia',channel:'natori',song:{title:'Nostalgia',artist:'natori'},kind:'music'});
+  const left={items:[row('newUpload01')]},right={items:[row('newUpload02')]};
+  const index=c.playlistIndex;
+  let builds=0;
+  c.playlistIndex=()=>{builds++;return index()};
+  assert.equal(c.reconcilePlaylists([left,right]),true);
+  const reference=left.items,keys=JSON.stringify(left.items);
+  assert.equal(c.reconcilePlaylists([left,right]),false);
+  assert.equal(left.items,reference);
+  assert.equal(builds,1);
+  vm.runInContext("imported['yt-newUpload01']={notes:{a:'個人筆記'}}",c);
+  assert.equal(c.reconcilePlaylists([left,right]),true);
+  assert.equal(left.items[0].songId,'yt-newUpload01');
+  assert.equal(right.items[0].songId,'work-386491');
+  vm.runInContext("delete imported['yt-newUpload01']",c);
+  assert.equal(c.reconcilePlaylists([left,right]),true);
+  assert.equal(JSON.stringify(left.items),keys);
+  left.items=[...left.items,row('newUpload03')];
+  assert.equal(c.reconcilePlaylists([left,right]),true);
+  assert.equal(left.items[1].songId,'work-386491');
+  assert.equal(builds,4);
+  c.catalogChanged();
+  c.reconcilePlaylists([left,right]);
+  assert.equal(builds,5);
+  assert.equal(c.reconcilePlaylists([left,right]),false);
+  assert.equal(builds,5);
+});
+
+test('background probes spend visible slots on unpaired uploads and bound retries across redraws',async()=>{
+  const c=client();
+  const direct=c.allJPTracks().filter(c.hasTiming).slice(0,10);
+  const waiting=c.allJPTracks().filter(s=>!c.hasTiming(s)&&s.video).slice(0,8);
+  assert.equal(waiting.length,8);
+  let observe,disconnected=0;
+  c.navigator={onLine:true};
+  c.IntersectionObserver=class {
+    constructor(cb){ observe=rows=>cb(rows.map(target=>({target,isIntersecting:true}))) }
+    observe(){} disconnect(){disconnected++}
+  };
+  c.removeEventListener=c.document.removeEventListener=()=>{};
+  let requests=0,active=0,peak=0;
+  c.fetch=async()=>{requests++;return Response.json({})};
+  const calls=[],original=c.probePlaylistSong;
+  c.probePlaylistSong=async(song,...rest)=>{
+    calls.push(song.id);active++;peak=Math.max(peak,active);
+    try{return await original(song,...rest)}finally{ active-- }
+  };
+  const rows=direct.concat(waiting).map(s=>({dataset:{song:s.id,timed:c.hasTiming(s)?'direct':'',filter:s.title}}));
+  const root={isConnected:true,dataset:{playlistView:'test'},querySelectorAll:()=>rows,querySelector:()=>({value:'',checked:false}),
+    parentElement:{querySelectorAll:()=>[]},addEventListener(){}};
+  function stop(){vm.runInContext('stopPlaylistProbes()',c)}
+  const budget=()=>vm.runInContext('playlistBudget.length',c);
+  try{
+    c.preparePlaylistRows(root);
+    observe(rows.slice(0,12));
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(calls,Array.from(waiting.slice(0,2),s=>s.id));
+    assert.ok(peak<=2);
+    const spent=budget();
+    assert.ok(spent<=10&&spent>=requests);
+    stop();
+    c.preparePlaylistRows(root);
+    observe(rows);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(disconnected,1);
+    assert.ok(peak<=2&&budget()>=spent&&budget()<=10&&requests<=budget());
+    assert.equal(new Set(calls).size,calls.length);
+  }finally{stop()}
+});
+
+test('failed refresh retains old rows and avoids building an unused index',async()=>{
+  const c=client();
+  const prior=[c.resolve('Nostalgia','natori')];
+  let builds=0;
+  c.playlistIndex=()=>{builds++;return c.index};
+  c.fetchJSON=async()=>{throw Error('HTTP 403')};
+  c.ytPlaylistIds=async()=>{throw Error('offline')};
+  const result=await c.playlistDetails('testPlaylist',prior);
+  assert.equal(result.retained,true);
+  assert.equal(result.items,prior);
+  assert.equal(builds,0);
+});
+
+test('a late catalog repair updates a matching visible row without replacing its sibling or search field',()=>{
+  const c=client();
+  const candidate=c.allJPTracks().find(s=>!c.hasTiming(s)&&!c.versionSensitive(s)&&
+    c.resolve(s.title,s.artist).matchId===s.id);
+  const p={id:'testPlaylist',items:[c.resolve(candidate.title,candidate.artist),c.resolve('Nostalgia','natori','newUpload02')]};
+  const original=p.items[0].video;
+  c.reconcilePlaylists([p]);
+  assert.equal(p.items[0].songId,'yt-'+original);
+  c.testList=p;
+  vm.runInContext('userPlaylists=[testList]',c);
+  const list={children:[0,1].map(()=>({contains:()=>false,outerHTML:'untouched'}))};
+  const view={dataset:{playlistView:p.id},querySelector:()=>list};
+  c.main={querySelector:s=>s==='[data-playlist-view]'?view:{}};
+  c.preparePlaylistRows=node=>assert.equal(node,view);
+  c.playlistRow=(_p,item)=>item.songId;
+  c.onCatalogUpdate=changed=>c.refreshPlaylistCatalog(p.id,changed);
+  c.applyCatalogUpdates([{id:candidate.id,video:'newAudio001',pair:{
+    record:123,channelId:'UC'+'a'.repeat(22),title:candidate.title,artist:candidate.artist,seconds:candidate.duration||180
+  }}]);
+  assert.equal(list.children[0].outerHTML,candidate.id);
+  assert.equal(list.children[1].outerHTML,'untouched');
+  assert.equal(p.items[0].video,original);
+  assert.equal(c.MV_LYRIC_PAIRS[original],undefined);
+});

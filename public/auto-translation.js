@@ -398,13 +398,30 @@
       if (groups.size && active()) {
         watcher = setInterval(() => { if (!active()) abort(); }, 90);
         device = findDeviceTranslator(ctrl.signal);
-        const pending = groups.entries();
+        // Claim a group once. On a seek, favor the new verse and its neighbors
+        // without cancelling either running job or duplicating a repeated line.
+        const pending = groups.keys();
+        function claim() {
+          const current = config.priority?.();
+          let key;
+          if (Number.isInteger(current) && current >= 0) {
+            for (const i of [current, current + 1, current - 1]) {
+              const source = sourceOf(items[i]);
+              if (groups.has(source)) { key = source; break; }
+            }
+          }
+          key ??= pending.next().value;
+          if (key === undefined) return;
+          const indices = groups.get(key);
+          groups.delete(key);
+          return [key, indices];
+        }
         let serviceDown = false;
         async function worker() {
           while (active()) {
-            const next = pending.next();
-            if (next.done) return;
-            const [source, indices] = next.value;
+            const next = claim();
+            if (!next) return;
+            const [source, indices] = next;
             let result;
             const translator = await device;
             if (!active()) return;
