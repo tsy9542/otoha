@@ -105,7 +105,16 @@ async function mapLimit(items,limit,worker){
 }
 
 async function playlistDetails(id,previous=[],onPage){
-  const index=playlistIndex();
+  // An empty or failed page shouldn't pay for an index. Refresh it if a
+  // background catalog patch arrived while waiting for YouTube.
+  let index,revision;
+  function currentIndex(){
+    if(!index||revision!==playlistRevision()){
+      index=playlistIndex();
+      revision=playlistRevision();
+    }
+    return index;
+  }
   const old=new Map(previous.map(i=>[i.video,i]));
   const rows=[];
   let state={id},name='',skipped=0;
@@ -130,7 +139,7 @@ async function playlistDetails(id,previous=[],onPage){
     for(const data of page.tracks){
       const prior=old.get(data.video);
       try {
-        rows.push(resolvePlaylistItem(index,data,prior));
+        rows.push(resolvePlaylistItem(currentIndex(),data,prior));
       } catch {
         const song=videoSong(data.video);
         rows.push(prior || {video:data.video,songId:song.id,song,kind:'review'});
@@ -155,9 +164,9 @@ async function playlistDetails(id,previous=[],onPage){
   const items=await mapLimit(ids,4,async (video,i)=>{
     try {
       const prior=old.get(video);
-      const needsTitle=!index.videos.has(video)&&(!prior?.uploadTitle||prior.uploadTitle==='YouTube 影片'||prior.kind==='review');
+      const needsTitle=!currentIndex().videos.has(video)&&(!prior?.uploadTitle||prior.uploadTitle==='YouTube 影片'||prior.kind==='review');
       const data=needsTitle?await metadata(video):null;
-      return partial[i]=resolvePlaylistItem(index,{video,...data},prior);
+      return partial[i]=resolvePlaylistItem(currentIndex(),{video,...data},prior);
     } catch {
       const song = videoSong(video);
       return partial[i]=old.get(video) || {video, songId:song.id, song, kind:'review'};
@@ -179,10 +188,7 @@ function playlistCard(p){const count=(p.items||[]).filter(i=>i.kind==='music').l
 
 function playlistPage(id=''){
   const relevant=id?[playlistById(id)].filter(Boolean):userPlaylists;
-  if(relevant.length){
-    const index=playlistIndex();
-    if(relevant.map(list=>resolveStoredPlaylist(list,index)).some(Boolean))savePlaylists();
-  }
+  if(reconcilePlaylists(relevant))savePlaylists();
   if(id){const p=playlistById(id);if(!p){main.innerHTML=`<div class="wrap page">${crumb('#playlists','我的歌單')}${empty('list','找不到這份歌單','可重新貼上 YouTube 歌單網址。','#playlists','回到我的歌單')}</div>`;return}playlistDetail(p);if(!playlistSyncing.has(id)&&Date.now()-new Date(p.checkedAt||0).getTime()>10*60*1000)setTimeout(()=>syncYoutubePlaylist(id,true),50);return}
   main.innerHTML=`<div class="wrap page playlist-page">${crumb()}<div class="page-head"><h1 class="page-title">我的歌單</h1></div>${playlistImportPanel()}<section class="space"><div class="section-head"><h2>已連動的歌單</h2><span class="small">${userPlaylists.length} 份</span></div>${userPlaylists.length?`<div class="playlist-grid">${userPlaylists.map(playlistCard).join('')}</div>`:empty('list','還沒有匯入歌單','貼上 YouTube 歌單網址後，音葉會先核對影片並整理成可學習歌曲。')}</section><p class="source-note">歌單資料目前保存在此瀏覽器。開啟歌單時會重新比對站內曲庫，並定期檢查 YouTube 是否有更新。</p></div>`;
 }
@@ -217,10 +223,19 @@ function playlistRow(p,item,cues){
 // behind other playlist rows, and re-rendering cannot reset the rate budget.
 const playlistProbes=new Map(),playlistFilters=new Map();
 let playlistBudget=[],playlistActive=0,stopPlaylistProbes=()=>{};
-async function probePlaylistSong(s){
+function playlistProbePlan(s){
   const pair=window.MV_LYRIC_PAIRS?.[s.video]||window.MV_LYRIC_PAIRS?.[verifiedAudio(s)];
   const reading=s.readingRecord?.record||window.OTOHA_READING_IDS?.[artistOf(s.artist)?.name||s.artist]?.[s.title];
   const record=pair?.record||reading;
+  const id=s.video||verifiedAudio(s);
+  const search=!pair&&!versionSensitive(s)&&!!s.artist;
+  // Bound browser requests, including syncJSON's one possible retry, not
+  // just the number of rows. Cached responses only reduce the actual cost.
+  const cost=pair?2:(record?2:0)+(id?1:0)+(search?1:0);
+  return {pair,record,id,search,cost};
+}
+async function probePlaylistSong(s,plan=playlistProbePlan(s),active=()=>true){
+  const {pair,record,id,search}=plan;
   let textFound=false;
   if(record){
     if(Date.now()<lyricRetryAt)return '';
@@ -231,14 +246,13 @@ async function probePlaylistSong(s){
     textFound=shortVersions([s.title,s.readingRecord?.trackName,...(s.titleAliases||[])]).includes(norm(data.trackName))&&
       shortVersions([s.artist,s.readingRecord?.artistName,profile?.latin,...(profile?.aliases||[])]).includes(norm(data.artistName));
   }
-  if(!s.title||s.title==='YouTube 影片')return '';
-  const id=s.video||verifiedAudio(s);
+  if(!active()||!s.title||s.title==='YouTube 影片')return '';
   if(id){
     const data=await fetchVideoSources(s,id);
     if(data?.video?.id===id&&lookupSheet(data,null)?.verified)return 'timed';
   }
   if(textFound)return 'lyrics';
-  if(versionSensitive(s)||!s.artist||Date.now()<lyricRetryAt)return '';
+  if(!search||!active()||Date.now()<lyricRetryAt)return '';
   const uta=/^https:\/\/www\.uta-net\.com\/song\/(\d+)\/$/.exec(s.lyricUrl||'')?.[1]||'';
   const result=await lyricSourceRecords(s,uta);
   const artist=artistOf(s.artist);
@@ -281,52 +295,65 @@ function preparePlaylistRows(root){
     if(closed||!root.isConnected||document.hidden||navigator.onLine===false)return;
     clearTimeout(resume);
     playlistBudget=playlistBudget.filter(t=>Date.now()-t<60000);
-    while(queue.size&&playlistActive<2&&playlistBudget.length<10){
-      const row=queue.values().next().value;
-      queue.delete(row);
+    let full=false;
+    for(const row of queue){
       const s=getSong(row.dataset.song);
-      if(!s||row.hidden||imported[s.id]?.text)continue;
+      if(!s||row.hidden||imported[s.id]?.text){queue.delete(row);continue}
       const key=s.id+'|'+(s.video||'')+'|'+(verifiedAudio(s)||'');
       const hit=playlistProbes.get(key);
+      // A redraw can subscribe to a running probe even with no slots left.
+      const active=()=>!closed&&root.isConnected&&!row.hidden&&!document.hidden&&navigator.onLine!==false;
       if(hit&&hit.until>Date.now()){
+        queue.delete(row);
+        if(hit.active)hit.active=active;
         hit.task.then(status=>show(row,status));
         continue;
       }
-      playlistBudget.push(Date.now());
+      if(full||playlistActive>=2)continue;
+      const plan=playlistProbePlan(s);
+      if(playlistBudget.length+plan.cost>10){full=true;continue}
+      queue.delete(row);
+      if(!plan.cost)continue;
+      for(let i=0;i<plan.cost;i++)playlistBudget.push(Date.now());
       playlistActive++;
-      const entry={until:Date.now()+90000};
+      const entry={until:Date.now()+90000,active};
       if(playlistProbes.size>=48)playlistProbes.delete(playlistProbes.keys().next().value);
       playlistProbes.set(key,entry);
-      entry.task=probePlaylistSong(s).catch(()=>'').then(status=>{
+      entry.task=probePlaylistSong(s,plan,()=>entry.active()).catch(()=>'').then(status=>{
         if(!status)entry.until=Date.now()+15000;
         return status;
-      }).finally(()=>{playlistActive--;pump()});
+      }).finally(()=>{entry.active=null;playlistActive--;pump()});
       entry.task.then(status=>show(row,status));
     }
     if(queue.size){
       // Another view can still have a request in flight after a re-render.
-      const delay=playlistBudget.length>=10?60010-(Date.now()-playlistBudget[0]):600;
+      const delay=full||playlistBudget.length>=10?60010-(Date.now()-playlistBudget[0]):600;
       resume=setTimeout(pump,Math.max(100,delay));
     }
   }
   function prioritize(event){
     const row=event.target.closest('.playlist-song');
-    if(!row||row.contains(event.relatedTarget))return;
+    if(!row||row.contains(event.relatedTarget)||navigator.connection?.saveData)return;
+    // A known recording only needs warming on explicit interest, and should
+    // never consume the last few slots ahead of visible unmatched rows.
+    if(row.dataset.timed==='direct'){queue.add(row);pump();return}
     const rest=[...queue];queue.clear();queue.add(row);rest.forEach(r=>queue.add(r));pump();
   }
   root.onmouseover=prioritize;
   root.addEventListener('focusin',prioritize);
   if('IntersectionObserver' in window&&!navigator.connection?.saveData){
     observer=new IntersectionObserver(entries=>{
-      for(const e of entries)if(e.isIntersecting)queue.add(e.target);else queue.delete(e.target);
+      for(const e of entries)if(e.isIntersecting&&e.target.dataset.timed!=='direct')queue.add(e.target);else queue.delete(e.target);
       pump();
     },{rootMargin:'70px'});
-    rows.forEach(row=>observer.observe(row));
+    for(const row of rows)if(row.dataset.timed!=='direct')observer.observe(row);
   }
   window.addEventListener('online',pump);
   document.addEventListener('visibilitychange',pump);
   stopPlaylistProbes=()=>{
     closed=true;clearTimeout(resume);observer?.disconnect();queue.clear();
+    root.removeEventListener?.('focusin',prioritize);
+    root.onmouseover=null;
     window.removeEventListener('online',pump);
     document.removeEventListener('visibilitychange',pump);
     stopPlaylistProbes=()=>{};
@@ -364,6 +391,53 @@ function playlistDetail(p){
   if(view&&focused)view.querySelector('input[type="search"]').focus({preventScroll:true});
 }
 
+// Keep live controls, scroll position and already rendered rows on append
+// and background repair. Rebuild when a row changes section or moves.
+function patchPlaylistRows(p,prior,changed){
+  const view=main.querySelector('[data-playlist-view]');
+  if(!view||view.dataset.playlistView!==p.id||prior.length>p.items.length||
+    prior.some((x,i)=>x.video!==p.items[i].video||x.kind!==p.items[i].kind)||
+    p.items.slice(prior.length).some(x=>x.kind!=='music'))return playlistDetail(p);
+  const list=view.querySelector('.playlist-songs');
+  let j=0,cues;
+  const row=item=>playlistRow(p,item,cues??=read('verified-cues',{}));
+  for(let i=0;i<prior.length;i++){
+    const item=p.items[i];
+    if(item.kind!=='music')continue;
+    const el=list.children[j++];
+    if(!el)return playlistDetail(p);
+    if(item===prior[i]&&!changed?.has(item.songId)&&!changed?.has(item.alternateId))continue;
+    const focus=el.contains(document.activeElement)?[...el.querySelectorAll('a')].indexOf(document.activeElement):-1;
+    el.outerHTML=row(item);
+    if(focus>=0)list.children[j-1]?.querySelectorAll('a')[focus]?.focus({preventScroll:true});
+  }
+  if(j!==list.children.length)return playlistDetail(p);
+  if(p.items.length>prior.length)list.insertAdjacentHTML('beforeend',p.items.slice(prior.length).map(row).join(''));
+  main.querySelector('.playlist-head .desc').textContent=list.children.length+' 首歌曲'+
+    (p.items.some(x=>x.kind==='review')?' · '+p.items.filter(x=>x.kind==='review').length+' 部待確認':'');
+  main.querySelector('#playlistSyncStatus').textContent=p.message||'';
+  stopPlaylistProbes();
+  preparePlaylistRows(view);
+}
+
+window.refreshPlaylistCatalog=(id,changed)=>{
+  if(typeof reconcilePlaylists!=='function')return;
+  const p=playlistById(id);
+  if(!p){
+    // Avoid replacing the import form while the visitor is typing.
+    if(!id&&reconcilePlaylists(userPlaylists)){
+      savePlaylists();
+      const grid=main.querySelector('.playlist-grid');
+      if(grid)grid.innerHTML=userPlaylists.map(playlistCard).join('');
+    }
+    return;
+  }
+  const prior=p.items||[];
+  if(!prior.length)return;
+  if(reconcilePlaylists([p]))savePlaylists();
+  patchPlaylistRows(p,prior,changed||new Set(p.items.map(x=>x.songId)));
+};
+
 async function importYoutubePlaylist(form){
   const f=new FormData(form),id=parsePlaylistId(String(f.get('url')||'')),status=document.querySelector('#playlistImportStatus'),button=form.querySelector('button');
   if(!id){status.textContent='請貼上一般 YouTube 歌單網址；自動混合歌單與單支影片網址無法匯入。';return}
@@ -371,24 +445,30 @@ async function importYoutubePlaylist(form){
   if(playlistSyncing.has(id)){status.textContent='這份歌單正在匯入中。';return}
   button.disabled=true;status.className='loading hint';status.textContent='正在讀取歌單與核對影片…';
   const p={id,name:String(f.get('name')||'').trim(),url:playlistUrl(id),items:[]};
+  const revision=playlistRevision();
   let registered=false;
   function checkpoint(items,name){
     if(registered && playlistById(id)!==p)return;
     p.name ||= name || '我的 YouTube 歌單';
     p.items=items.slice();
+    if(revision===playlistRevision())rememberPlaylistMatch(p.items);
+    else reconcilePlaylists([p]);
     p.checkedAt=new Date().toISOString();
     p.message='已讀取 '+items.length+' 部影片，正在確認其餘曲目…';
     if(!registered){userPlaylists=[p,...userPlaylists];registered=true}
-    savePlaylists();
   }
   playlistSyncing.add(id);
   try{
     const result=await playlistDetails(id,[],(items,name)=>{
+      const prior=p.items;
       checkpoint(items,name);
+      if(playlistById(id)!==p)return;
+      savePlaylists();
       if(form.isConnected)location.hash='#playlists/'+encodeURIComponent(id);
-      if(route==='playlists'&&routeArg===id&&playlistById(id)===p)playlistDetail(p);
+      if(route==='playlists'&&routeArg===id)patchPlaylistRows(p,prior);
     });
     checkpoint(result.items,result.name);
+    if(playlistById(id)!==p)return;
     if(!result.backup)p.syncedAt=p.checkedAt;
     p.message=playlistResultMessage(result);
     savePlaylists();

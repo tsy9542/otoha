@@ -38,7 +38,15 @@ const levels=['N5','N4','N3','N2','N1'];
 // Ignore retired song IDs in persisted browser data.
 const retiredIds=new Set(['haru','kissaten','kaigan','radio','ame','tegami']);
 const getSong=id=>retiredIds.has(id)?undefined:catalog.find(t=>t.id===id)||videoTracks.find(t=>t.id===id)||indexedIds.get(id)||onlineSongs[id]||custom[id];
-const fields=s=>[s.title,s.artist,s.album,s.kana,...(s.artistAliases||[]),...(s.aliases||[]),...(s.titleAliases||[]),...(s.artist==='藤井 風'||s.artist==='藤井風'?['藤井風','藤井风','fujii kaze','kazefujii']:[]),...(s.artist==='米津玄師'?['米津玄师','kenshi yonezu','yonezu kenshi']:[]),...(artistOf(s.artist)?.aliases||[]),artistOf(s.artist)?.latin];
+// Artist aliases don't change during a query. Normalize each profile once.
+function artistKeys(artist){
+  const profile=artistOf(artist);
+  const extra=artist==='藤井 風'||artist==='藤井風'?['藤井風','藤井风','fujii kaze','kazefujii']:
+    artist==='米津玄師'?['米津玄师','kenshi yonezu','yonezu kenshi']:[];
+  return [artist,profile?.latin,...(profile?.aliases||[]),...extra].map(norm);
+}
+let catalogRevision=0;
+function catalogChanged(){catalogRevision++}
 // A track can have several store IDs. Preserve the best playback source when
 // adding album metadata, and resolve older bookmarks to the same song.
 const indexedIds=new Map(), byTitle=new Map(), indexedTracks=[];
@@ -78,9 +86,11 @@ function indexTracks(rows){
   }
   // Attach extra names only after canonical bookmark IDs have been resolved.
   applyCatalogUpdates(window.OTOHA_SUPPLEMENTS||[],true);
+  catalogChanged();
 }
 function applyCatalogUpdates(updates,bundled=false){
-  if(!Array.isArray(updates))return;
+  if(!Array.isArray(updates)||!updates.length)return;
+  const changed=new Set(), media=new Set();
   const songs=new Map(allJPTracks().map(t=>[t.id,t]));
   for(const entry of updates.slice(0,songs.size)){
     if(!entry||!songs.has(entry.id))continue;
@@ -100,38 +110,81 @@ function applyCatalogUpdates(updates,bundled=false){
         (s.duration&&Math.abs(s.duration-pair.seconds)>3)||
         !/^UC[\w-]{22}$/.test(pair.channelId))continue;
       const {title,artist,record,seconds,channelId}=pair;
+      const old=window.MV_LYRIC_PAIRS[video];
+      if(!bundled&&verifiedAudio(s)===video&&old?.record===record&&old.seconds===seconds&&
+         old.title===title&&old.artist===artist&&old.channelId===channelId)continue;
       window.MV_LYRIC_PAIRS[video]={title,artist,record,seconds,channelId};
+      if(!bundled)media.add(video);
     }else if(!bundled||verifiedAudio(s))continue;
     s.audioVideo=video;
     window.OTOHA_AUDIO_BY_SONG[s.id]=video;
+    if(!bundled)changed.add(s.id);
+  }
+  if(changed.size){
+    // Multiple catalogue entries may refer to the same verified recording.
+    for(const track of songs.values()){
+      if(media.has(track.video)||media.has(verifiedAudio(track)))changed.add(track.id);
+    }
+    catalogChanged();
+    window.onCatalogUpdate?.(changed);
   }
 }
-let catalogLoad;
+let catalogLoad, catalogUpdates;
 function loadCatalog(){
   if(!catalogLoad){
-    // A missing or slow repair service never takes local search offline.
-    const updates=fetchJSON('/api/repairs',1800).catch(()=>null);
+    // Keep the single update request off the navigation path. Even if the
+    // static asset needs a retry we never poll or restart the same request.
+    const updates=catalogUpdates??=fetchJSON('/api/repairs',4500).catch(()=>null);
     catalogLoad=fetchJSON('/search-backup.json',4000)
       .catch(()=>fetchJSON('/search-backup.json',3500,{cache:'reload'}))
-      .then(async rows=>{
+      .then(rows=>{
         indexTracks(rows);
-        const snapshot=await updates;
-        if(snapshot?.version===1)applyCatalogUpdates(snapshot.updates);
+        updates.then(snapshot=>{
+          if(snapshot?.version===1&&snapshot.revision&&snapshot.revision===window.OTOHA_CATALOG_REVISION){
+            applyCatalogUpdates(snapshot.updates);
+          }
+        }).catch(()=>{/* Optional public metadata must not interrupt navigation. */});
+        catalogUpdates=null;
       }).catch(()=>{catalogLoad=null});
   }
   return catalogLoad;
 }
+
 function localSearch(q){
   const parts=q.trim().split(/\s+/).map(norm).filter(Boolean),joined=norm(q);
   if(!parts.length)return [];
-  const exact=artistOf(q),seen=new Set();
-  return [...catalog,...videoTracks,...indexedTracks].filter(s=>{
-    if(seen.has(s.id))return false;
+  const exact=artistOf(q),seen=new Set(),names=new Map();
+  // Stable tiers avoid repeatedly normalizing each title in a comparator.
+  const tiers=Array.from({length:6},()=>[]);
+  for(const entries of [catalog,videoTracks,indexedTracks])for(const s of entries){
+    if(seen.has(s.id))continue;
     seen.add(s.id);
-    if(exact)return artistOf(s.artist)===exact;
-    const all=fields(s).map(norm);
-    return all.some(f=>f.includes(joined))||parts.every(p=>all.some(f=>f.includes(p)));
-  }).sort((a,b)=>Number(norm(b.title)===joined)-Number(norm(a.title)===joined)||Number(hasTiming(b))-Number(hasTiming(a)));
+    let tier=0;
+    if(exact){
+      if(artistOf(s.artist)!==exact)continue;
+    }else{
+      const title=norm(s.title);
+      if(title!==joined){
+        const aliases=s.titleAliases?.map(norm);
+        tier=2;
+        if(!aliases?.includes(joined)){
+          tier=4;
+          if(!title.includes(joined)&&!aliases?.some(a=>a.includes(joined))){
+            if(!names.has(s.artist))names.set(s.artist,artistKeys(s.artist));
+            const fields=[title,...(aliases||[]),...names.get(s.artist)];
+            if(s.album)fields.push(norm(s.album));
+            if(s.kana)fields.push(norm(s.kana));
+            for(const a of s.artistAliases||[])fields.push(norm(a));
+            for(const a of s.aliases||[])fields.push(norm(a));
+            if(!fields.some(f=>f.includes(joined))&&
+               (parts.length<2||!parts.every(part=>fields.some(f=>f.includes(part)))))continue;
+          }
+        }
+      }
+    }
+    tiers[tier+Number(!hasTiming(s))].push(s);
+  }
+  return tiers.flat();
 }
 function vidOf(raw){try{const u=new URL(/^https?:\/\//i.test(raw)?raw:'https://'+raw),h=u.hostname.toLowerCase().replace(/^www\./,'');if(!['youtube.com','m.youtube.com','music.youtube.com','youtu.be','youtube-nocookie.com'].includes(h))return null;let id=h==='youtu.be'?u.pathname.split('/')[1]:u.searchParams.get('v')||(/^\/(?:embed|shorts|live)\/([^/]+)/.exec(u.pathname)||[])[1];return /^[a-zA-Z0-9_-]{11}$/.test(id||'')?id:''}catch{return null}}
 async function fetchJSON(url,timeout=6500,init={}){const ctrl=new AbortController(),t=setTimeout(()=>ctrl.abort(),timeout);try{const r=await fetch(url,{...init,signal:ctrl.signal});if(!r.ok){
@@ -178,15 +231,17 @@ function apple(path,params){
   req.finally(()=>appleInFlight.delete(key)).catch(()=>{});
   return req;
 }
-function mapApple(t){const equal=indexedIds.get('apple-'+t.trackId)||byTitle.get(songKey(t.artistName,t.trackName));if(equal){if(!equal.album)equal.album=t.collectionName||'';if(!equal.artwork)equal.artwork=t.artworkUrl100||'';return equal;}const id='apple-'+t.trackId;return onlineSongs[id]={id,title:t.trackName,artwork:t.artworkUrl100||'',artist:t.artistName,artistId:t.artistId,album:t.collectionName||'',duration:Math.round((t.trackTimeMillis||0)/1000),official:t.trackViewUrl,type:'track'}}
-async function searchAppleOnline(q){const profile=artistOf(q);q=profile?.name||q;
+function mapApple(t,changes){const equal=indexedIds.get('apple-'+t.trackId)||byTitle.get(songKey(t.artistName,t.trackName));if(equal){
+  if((!equal.album&&t.collectionName)||(!equal.artwork&&t.artworkUrl100&&!equal.video))changes?.add?.(equal.id);
+  if(!equal.album)equal.album=t.collectionName||'';if(!equal.artwork)equal.artwork=t.artworkUrl100||'';return equal;}const id='apple-'+t.trackId;return onlineSongs[id]={id,title:t.trackName,artwork:t.artworkUrl100||'',artist:t.artistName,artistId:t.artistId,album:t.collectionName||'',duration:Math.round((t.trackTimeMillis||0)/1000),official:t.trackViewUrl,type:'track'}}
+async function searchAppleOnline(q,changes){const profile=artistOf(q);q=profile?.name||q;
 const artistTracks=profile?findAppleArtists(q).then(async rows=>{
   const exact=rows.filter(r=>artistOf(r.artistName)?.id===profile.id);
   if(exact.length!==1)return [];
   const id=exact[0].artistId;
   return (await apple('lookup',{id,entity:'song',limit:200})).filter(r=>r.kind==='song'&&r.artistId===id);
 }).catch(()=>[]):Promise.resolve([]);
-const results=await Promise.allSettled([apple('search',{term:q,media:'music',entity:'song',limit:100}),apple('search',{term:q,media:'music',entity:'album',limit:5})]);const ok=results.filter(r=>r.status==='fulfilled');const artistRows=await artistTracks;if(!ok.length&&!artistRows.length)throw Error('暫時無法連上日本區曲庫');let songs=[...artistRows,...(results[0].value||[])].filter(t=>!profile||artistOf(t.artistName)?.id===profile.id),albums=results[1].value||[];const exact=albums.filter(a=>norm(a.collectionName)===norm(q)||norm(a.collectionName?.replace(/\s[-–]\s(?:EP|Single)$/i,''))===norm(q)).slice(0,2);if(exact.length){const ids=await Promise.allSettled(exact.map(a=>apple('lookup',{id:a.collectionId,entity:'song',limit:200})));const albumTracks=ids.flatMap(v=>v.status==='fulfilled'?v.value.filter(s=>s.trackId):[]);songs=[...albumTracks,...songs]}const seen=new Set();return songs.filter(t=>t.trackId&&t.trackName&&t.artistName).map(mapApple).filter(s=>{const key=norm(s.title)+'|'+norm(s.artist);if(seen.has(key))return false;seen.add(key);return true})}
+const results=await Promise.allSettled([apple('search',{term:q,media:'music',entity:'song',limit:100}),apple('search',{term:q,media:'music',entity:'album',limit:5})]);const ok=results.filter(r=>r.status==='fulfilled');const artistRows=await artistTracks;if(!ok.length&&!artistRows.length)throw Error('暫時無法連上日本區曲庫');let songs=[...artistRows,...(results[0].value||[])].filter(t=>!profile||artistOf(t.artistName)?.id===profile.id),albums=results[1].value||[];const exact=albums.filter(a=>norm(a.collectionName)===norm(q)||norm(a.collectionName?.replace(/\s[-–]\s(?:EP|Single)$/i,''))===norm(q)).slice(0,2);if(exact.length){const ids=await Promise.allSettled(exact.map(a=>apple('lookup',{id:a.collectionId,entity:'song',limit:200})));const albumTracks=ids.flatMap(v=>v.status==='fulfilled'?v.value.filter(s=>s.trackId):[]);songs=[...albumTracks,...songs]}const seen=new Set();return songs.filter(t=>t.trackId&&t.trackName&&t.artistName).map(t=>mapApple(t,changes)).filter(s=>{const key=norm(s.title)+'|'+norm(s.artist);if(seen.has(key))return false;seen.add(key);return true})}
 async function metadata(id){const watch='https://www.youtube.com/watch?v='+id;for(const origin of ['https://www.youtube.com/oembed?format=json&url=','https://noembed.com/embed?url=']){try{const d=await fetchJSON(origin+encodeURIComponent(watch),4300);if(d.title)return d}catch{}}return null}
 function videoSong(id,d={}){const raw=d.title||'',clean=raw.replace(/【[^】]*(?:MV|Video|Music|公式)[^】]*】|[（(\[][^(\[）)]*(?:MV|video|official|歌詞|lyrics)[^）)\]]*[）)\]]/ig,'').trim();let artist=(d.author_name||'').replace(/\s*[-–]\s*Topic$|\s*(Official( YouTube)?( Channel)?|公式チャンネル)$/ig,'').trim();let title=clean;const bracket=clean.match(/^(.+?)[「『](.+?)[」』]/);const parts=clean.split(/\s+[–—-]\s+|\s*\/\s*/);if(bracket){artist=bracket[1].trim();title=bracket[2].trim()}else if(parts.length>1){if(artist&&norm(parts[1]).includes(norm(artist))){title=parts[0];artist=parts[1]}else{artist=parts[0];title=parts.slice(1).join(' - ')}}const entry={id:'yt-'+id,title:title||'YouTube 影片',artist:artist||'',album:'',video:id,official:'https://www.youtube.com/watch?v='+id,type:'track'};onlineSongs[entry.id]=entry;return entry}
 function remember(s){if(!catalog.some(t=>t.id===s.id)){custom[s.id]=s;write('custom',custom)}historyIds=[s.id,...historyIds.filter(x=>x!==s.id)].slice(0,25);write('history',historyIds)}
@@ -309,12 +364,14 @@ async function translateLine(sentence){
   return row.text;
 }
 
-async function searchApple(q) {
-  await loadCatalog();
-  const local=localSearch(q);
+async function searchApple(q,local,changes) {
+  if(!local){
+    await loadCatalog();
+    local=localSearch(q);
+  }
   try {
     const merged=new Map();
-    for(const s of [...local,...await searchAppleOnline(q)]){
+    for(const s of [...local,...await searchAppleOnline(q,changes)]){
       const key=songKey(s.artist,s.title);
       if(!merged.has(key))merged.set(key,s);
     }

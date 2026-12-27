@@ -9,21 +9,26 @@ const playlistLabel = /^(?:(?:official|original|full|hd|4k|not a)\s*)*(?:(?:musi
 
 function playlistIndex(){
   const videos=new Map(), titles=new Map(), artists=new Map();
-  function add(map,name,entry){
-    const key=playlistKey(name);
+  const profiles=new Set();
+  function add(map,key,entry){
     if(!key)return;
     if(!map.has(key))map.set(key,new Set());
     map.get(key).add(entry);
   }
   for(const song of [...catalog,...videoTracks,...indexedTracks]){
-    const profile=artistOf(song.artist), artist=profile?.id||playlistKey(song.artist);
+    const profile=artistOf(song.artist), artistName=playlistKey(song.artist), artist=profile?.id||artistName;
     const audio=verifiedAudio(song);
     for(const id of [song.video,audio])if(id&&!videos.has(id))videos.set(id,song);
-    for(const label of [song.artist,profile?.name,profile?.latin,...(profile?.aliases||[]),...(song.artistAliases||[])])
-      add(artists,label,artist);
-    if(profile?.latin){
-      add(artists,profile.name+profile.latin,artist);
-      add(artists,profile.latin+profile.name,artist);
+    add(artists,artistName,artist);
+    for(const label of song.artistAliases||[])add(artists,playlistKey(label),artist);
+    if(profile&&!profiles.has(profile)){
+      profiles.add(profile);
+      for(const label of [profile.name,profile.latin,...(profile.aliases||[])])
+        add(artists,playlistKey(label),artist);
+      if(profile.latin){
+        add(artists,playlistKey(profile.name+profile.latin),artist);
+        add(artists,playlistKey(profile.latin+profile.name),artist);
+      }
     }
     const entry={song,artist};
     const names=[song.title,song.kana,...(song.titleAliases||[]),song.readingRecord?.trackName];
@@ -31,12 +36,14 @@ function playlistIndex(){
     if(song.vocab)names.push(...(song.aliases||[]).filter(a=>!artistOf(a)));
     for(const id of [song.video,audio])names.push(window.MV_LYRIC_PAIRS?.[id]?.title);
     for(const name of names){
-      if(!name||playlistKey(name)===playlistKey(song.artist))continue;
-      add(titles,name,entry);
+      if(!name)continue;
+      const key=playlistKey(name);
+      if(key===artistName)continue;
+      add(titles,key,entry);
       // Strip only a common suffix present on BOTH localized storefront titles.
       const suffix=name.match(/\s*[-–—]\s+([A-Za-z ]+)$/)?.[1];
       if(suffix&&names.some(n=>n&&n!==name&&n.endsWith('- '+suffix)))
-        add(titles,name.slice(0,-suffix.length-1).trim(),entry);
+        add(titles,playlistKey(name.slice(0,-suffix.length-1).trim()),entry);
     }
   }
   for(const [id,key] of [['8nT2FEUnx3Y','work-387282'],['5A3C-2dwgVQ','work-347809']]){
@@ -46,11 +53,12 @@ function playlistIndex(){
   return {videos,titles,artists};
 }
 
-function playlistMetadata(data,index){
+function playlistMetadata(data,index,direct=false){
   const raw=String(data.title||'').slice(0,500).normalize('NFKC').trim();
   const channel=String(data.author_name||'').slice(0,180).normalize('NFKC').trim()
     .replace(/\s*(?:(?:[-–—]\s*)?Topic|[-–—]?\s*Official(?: YouTube)?(?: Channel)?|公式チャンネル)$/i,'').trim();
   const sensitive=playlistVersion.test(raw+' '+channel);
+  if(direct)return {sensitive}; // The video ID already supplies the exact work.
   const clean=raw.replace(/(?:【([^】]*)】|\[([^\]]*)\]|\(([^)]*)\))/g,(whole,...a)=>
     playlistLabel.test((a[0]||a[1]||a[2]||'').trim())?' ':whole)
     .replace(/\s*[:|]?\s*(?:(?:official|original)\s+)?(?:(?:music|lyrics?)\s*video|\bMV\b|official\s+(?:audio|video)|visualizer)\s*[-–—]?\s*$/i,'').trim();
@@ -139,7 +147,7 @@ function resolvePlaylistItem(index,data,prior){
   const channel=data.author_name||prior?.channel||prior?.song?.artist||'';
   const direct=index.videos.get(video);
   // The previous parser sometimes reversed title / performer for bilingual uploads.
-  let parsed=playlistMetadata({title,author_name:channel},index);
+  let parsed=playlistMetadata({title,author_name:channel},index,direct);
   if(!direct&&!parsed.match&&!parsed.sensitive&&channel&&(prior&&!prior.uploadTitle||index.artists.has(playlistKey(title)))){
     const reversed=playlistMetadata({title:channel,author_name:title},index);
     if(reversed.match)parsed=reversed;
@@ -157,10 +165,9 @@ function resolvePlaylistItem(index,data,prior){
     original.readingRecord=local.readingRecord;
     original.album=local.album;
     if(!hasTiming(local))original.audioVideo=verifiedAudio(local);
-    if(!hasTiming(local))original.audioVideo=verifiedAudio(local);
     original.lyricUrl=local.lyricUrl;
   }
-  const personal=imported[originalId]?.text||Object.keys(imported[originalId]?.notes||{}).length;
+  const personal=personalUpload(video);
   const useCatalog=local&&!personal&&(direct||hasTiming(local));
   const kind=prior?.kind==='music'?'music':playlistItemKind(original,{title,author_name:channel},local||parsed.alternate);
   if(!personal||!custom[originalId])onlineSongs[originalId]=original;
@@ -169,17 +176,51 @@ function resolvePlaylistItem(index,data,prior){
     uploadTitle:corrected?local.title:title,channel:corrected?local.artist:channel,matchId:local?.id,alternateId:!local?parsed.alternate?.id:undefined};
 }
 
-// Older imports stored only a parsed title and artist. Re-evaluate those rows
-// locally on open. A refresh failure must never erase previously usable data.
-function resolveStoredPlaylist(p,index=playlistIndex()){
+function personalUpload(video){
+  const id='yt-'+video, own=imported[id];
+  return !!(custom[id]||own?.text||own?.notes&&Object.keys(own.notes).length);
+}
+
+// Only the list revision and any personal overrides survive navigation. The
+// lookup tables are shared within a batch, never retained by the stamps.
+const matchedLists=new WeakMap();
+const playlistRevision=()=>typeof catalogRevision==='number'?catalogRevision:0;
+function rememberPlaylistMatch(items){
+  let personal;
+  for(const item of items)if(personalUpload(item.video))(personal??=new Set()).add(item.video);
+  matchedLists.set(items,{revision:playlistRevision(),size:items.length,personal});
+}
+function needsPlaylistMatch(items){
+  if(!items?.length)return false;
+  const stamp=matchedLists.get(items);
+  return !stamp||stamp.revision!==playlistRevision()||stamp.size!==items.length||
+    items.some(item=>personalUpload(item.video)!==!!stamp.personal?.has(item.video));
+}
+function reconcilePlaylists(lists){
+  let index,changed=false;
+  for(const p of lists)if(needsPlaylistMatch(p.items)){
+    index??=playlistIndex();
+    if(resolveStoredPlaylist(p,index))changed=true;
+  }
+  return changed;
+}
+
+// Older imports stored only a parsed title and artist. A refresh failure
+// must never erase previously usable data or mark the failed batch current.
+function resolveStoredPlaylist(p,index){
+  if(!needsPlaylistMatch(p.items))return false;
+  index??=playlistIndex();
   let changed=false;
+  let failed=false;
   p.items=(p.items||[]).map(item=>{
     try{
-      if(!indexedTracks.length&&item.songId?.startsWith('apple-')&&!getSong(item.songId))return item;
+      if(!indexedTracks.length&&item.songId?.startsWith('apple-')&&!getSong(item.songId)){failed=true;return item}
       const current=resolvePlaylistItem(index,{video:item.video},item);
-      if(JSON.stringify(current)!==JSON.stringify(item))changed=true;
+      if(JSON.stringify(current)===JSON.stringify(item))return item;
+      changed=true;
       return current;
-    }catch{return item}
+    }catch{failed=true;return item}
   });
+  if(!failed)rememberPlaylistMatch(p.items);
   return changed;
 }

@@ -1,4 +1,5 @@
 import { safeUpstream } from './upstream.mjs';
+import '../public/timing.js';
 // Look up public release metadata. A studio timeline is only joined to the
 // distributor's audio upload, never to the music video that led to the search.
 import recordingIndex from './recording-index.json' with {type:'json'};
@@ -87,32 +88,55 @@ export async function lyricCandidates(titles,artists) {
   return [...new Map(rows.filter(r=>Number.isInteger(r?.id)).map(r=>[r.id,r])).values()];
 }
 const releaseName = album => normalize(String(album||'').replace(/\s+[-–—]\s+(?:Single|EP)$/i,''));
+// Same clock parser for imported files, new recordings and scheduled checks.
+// Candidate admission and existing-pair duration tolerances remain independent.
+export function clockEvidence(record,seconds,compare=false) {
+  if(!Number.isFinite(seconds)||seconds<=0||typeof record?.syncedLyrics!=='string'||
+     typeof record.plainLyrics!=='string'||!/[ぁ-ヿ]/.test(record.plainLyrics))return null;
+  const {lines,end}=globalThis.otohaClock(record.syncedLyrics);
+  if(lines.length<3||end>seconds)return null;
+  const cues=[],text=[];
+  for(const {jp,t} of lines){
+    if(!Number.isFinite(t)||t<0||t>=seconds||t<=(cues.at(-1)??-1))return null;
+    cues.push(t);text.push(jp);
+  }
+  if(normalize(text.join(''))!==normalize(record.plainLyrics))return null;
+  return compare?{r:record,cues,text:text.map(normalize)}:true;
+}
+
+// Keep the distinction between no evidence and conflicting evidence. A lookup
+// by ID may fill a missing result, but it must never break a consensus tie.
+export function assessRecording(info,titles,artists,rows,review=false) {
+  if(!info.studio||!info.album||!matched(names(artists),info.artist))return {status:'rejected'};
+  const allowedTitles=names([info.title,...titles]),allowedArtists=names([info.artist,...artists]);
+  const valid=[];
+  let status='no-clock';
+  for(const r of rows){
+    if(!r||r.instrumental||!matched(allowedTitles,r.trackName)||
+       !matched(allowedArtists,r.artistName)||knownVersion.test(r.albumName||''))continue;
+    if(!r.syncedLyrics||!r.plainLyrics){
+      if(status==='no-clock')status='incomplete';
+      continue;
+    }
+    if(!Number.isFinite(r.duration)||Math.abs(r.duration-info.seconds)>1.5){
+      if(status==='no-clock')status='duration';
+      continue;
+    }
+    const evidence=clockEvidence(r,info.seconds,true);
+    if(evidence)valid.push(evidence);
+    else status='invalid-clock';
+  }
+  // A partial or corrupt matching row cannot serve as empty evidence on a
+  // shortened ID-review pass. Keep normal discovery independent of this rule.
+  if(!valid.length||(review&&status!=='no-clock'))return {status};
+  const record=chooseRecord(valid,info);
+  return record?{record}:{status:'ambiguous'};
+}
+
 export async function recordingRecord(info,titles,artists,candidates) {
   if(!info.studio||!info.album||!matched(names(artists),info.artist))return null;
-  const allowedTitles=names([info.title,...titles]),allowedArtists=names([info.artist,...artists]);
   const rows=candidates??await lyricCandidates([info.title,...titles],[info.artist,...artists]);
-  // Album name is a preference, not a requirement: distributors localize it
-  // (Theater vs 劇場, The Abyss vs 深海), so exact equality rejects correct
-  // records. Title, artist, duration and text consistency carry the match;
-  // a live/remix album name still disqualifies a candidate.
-  const records=rows.filter(r=>r.syncedLyrics&&r.plainLyrics&&!r.instrumental&&matched(allowedTitles,r.trackName)&&matched(allowedArtists,r.artistName)&&
-     !knownVersion.test(r.albumName||'')&&Math.abs(r.duration-info.seconds)<=1.5&&/[ぁ-ヿ]/.test(r.plainLyrics));
-  // Reject partial, out-of-order and conflicting transcriptions.
-  const valid=[];
-  for(const r of records){
-    let prior=-1;const cues=[],text=[];
-    for(const row of r.syncedLyrics.trim().split(/\r?\n/)){
-      if(!row.trim()||/^\[(?:ar|ti|al|by):/i.test(row))continue;
-      const m=row.trim().match(/^\[(\d+):([0-5]\d)(?:[.:](\d{1,3}))?\]\s*(.*)$/);
-      if(!m){prior=Infinity;break}
-      if(!m[4])continue;
-      const t=Number(m[1])*60+Number(m[2])+Number('0.'+(m[3]||'0'));
-      if(t<=prior||t>=info.seconds){prior=Infinity;break}
-      prior=t;cues.push(t);text.push(m[4]);
-    }
-    if(Number.isFinite(prior)&&cues.length>=3&&normalize(text.join(''))===normalize(r.plainLyrics))valid.push({r,cues,text:text.map(normalize)});
-  }
-  return chooseRecord(valid,info);
+  return assessRecording(info,titles,artists,rows).record||null;
 }
 // LRCLIB often holds several transcriptions of one recording whose cue
 // times disagree by more than 350 ms. Instead of rejecting the song,

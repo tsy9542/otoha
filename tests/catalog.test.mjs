@@ -89,7 +89,7 @@ test('scheduled replacements are applied by stable ID only, without changing the
   const fetchStatic=c.fetch;
   const id='work-387282',video='abcdefghijk';
   const pair={title:'LIVING DEAD',artist:'natori',record:101,seconds:150,channelId:'UC'+'a'.repeat(22)};
-  c.fetch=async url=>url==='/api/repairs'?Response.json({version:1,updates:[
+  c.fetch=async url=>url==='/api/repairs'?Response.json({version:1,revision:c.OTOHA_CATALOG_REVISION,updates:[
     {id:'unknown',video:'XXXXXXXXXXX',pair},{id,video,pair},
     {id,video:'YYYYYYYYYYY',pair:{...pair,record:13.5}},
     {id,video:'ZZZZZZZZZZZ',pair:{...pair,channelId:''}}
@@ -107,6 +107,7 @@ test('offline catalog retains the verified natori releases and a consistent sche
   const c=client();
   await c.loadCatalog();
   const snapshot=JSON.parse(readFileSync(new URL('../worker/repair-plan.json',import.meta.url),'utf8'));
+  assert.equal(snapshot.revision,c.OTOHA_CATALOG_REVISION);
   const jobs=new Map(snapshot.jobs.map(j=>[j.id,j]));
   const all=c.allJPTracks();
   assert.equal(jobs.size,all.length);
@@ -122,4 +123,48 @@ test('offline catalog retains the verified natori releases and a consistent sche
     assert.ok(song&&c.hasTiming(song),title);
     assert.equal(index[c.verifiedAudio(song)].studio,true);
   }
+});
+
+test('local choices work while a single catalog patch is still in flight, stale revisions are ignored',async()=>{
+  for(const stale of [false,true]){
+    const c=client(), base=c.fetch, deferred=Promise.withResolvers();
+    let calls=0, touched;
+    c.onCatalogUpdate=set=>{touched=set};
+    c.fetch=url=>{
+      if(url!=='/api/repairs')return base(url);
+      calls++;
+      return deferred.promise;
+    };
+    await Promise.all([c.loadCatalog(),c.loadCatalog()]);
+    const hits=c.localSearch('Love Song');
+    assert.equal(hits[0].title,'ラブソング');
+    assert.equal(hits[0].artist,'なとり');
+    assert.ok(hits.some(s=>s.title==='トリセツ'));
+    assert.ok(c.allJPTracks().filter(c.hasTiming).length>=2044);
+    const video='stableAudio',id='work-387282';
+    const pair={title:'LIVING DEAD',artist:'natori',record:101,seconds:150,channelId:'UC'+'a'.repeat(22)};
+    deferred.resolve(Response.json({version:1,revision:stale?'previous':c.OTOHA_CATALOG_REVISION,
+      updates:[{id,video,pair}]}));
+    await new Promise(resolve=>setImmediate(resolve));
+    await c.loadCatalog();
+    assert.equal(calls,1);
+    assert.equal(!!touched?.has(id),!stale);
+    assert.equal(!!c.MV_LYRIC_PAIRS[video],!stale);
+  }
+});
+
+test('failed asset retries are bounded and do not restart the repairs call',async()=>{
+  const c=client(), base=c.fetch;
+  let patches=0, assets=0;
+  c.fetch=async url=>{
+    if(url==='/api/repairs'){patches++;throw Error('temporarily unavailable')}
+    if(++assets<=2)throw Error('offline');
+    return base(url);
+  };
+  await c.loadCatalog();
+  assert.equal(assets,2);
+  await c.loadCatalog();
+  assert.equal(assets,3);
+  assert.equal(patches,1);
+  assert.ok(c.localSearch('星野源').length>=80);
 });

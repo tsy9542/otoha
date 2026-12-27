@@ -30,7 +30,10 @@ async function addStorefrontAlias(song){
   if(!id)return;
   const rows=await apple('lookup',{id,lang:'en_us'});
   const row=rows.find(r=>String(r.trackId)===id&&(!song.artistId||r.artistId===song.artistId));
-  if(row?.trackName&&row.trackName!==song.title)song.titleAliases=[...new Set([...(song.titleAliases||[]),row.trackName])];
+  if(row?.trackName&&row.trackName!==song.title&&!song.titleAliases?.includes(row.trackName)){
+    song.titleAliases=[...(song.titleAliases||[]),row.trackName];
+    catalogChanged();
+  }
 }
 async function lookupOfficialVideo(song){
   if(song.video)return song.video;
@@ -88,7 +91,7 @@ async function lookupOfficialVideo(song){
   const candidatesFound=candidatesMedia.filter(Boolean).sort((a,b)=>Number(b.mv)-Number(a.mv));
   if(!candidatesFound.length)return '';
   const chosen=candidatesFound[0];
-  if(!chosen.mv)song.audioVideo=chosen.id;
+  if(!chosen.mv&&song.audioVideo!==chosen.id){song.audioVideo=chosen.id;catalogChanged()}
   return chosen.id;
 }
 function resolveVideo(song){
@@ -100,7 +103,7 @@ function resolveVideo(song){
   if(!entry||entry.expires<Date.now()){
     entry={expires:Date.now()+90000};
     entry.task=lookupOfficialVideo(song).catch(()=>'').then(id=>{
-      if(id&&id!==song.audioVideo)song.video=id;
+      if(id&&id!==song.audioVideo&&id!==song.video){song.video=id;catalogChanged()}
       return song.video||song.audioVideo||known||'';
     });
     resolvedVideos.set(song.id,entry);

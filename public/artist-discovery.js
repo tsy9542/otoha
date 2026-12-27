@@ -54,8 +54,9 @@ async function extendedSearch(q,locals){
 async function onlineArtistPage(id){
   const byId=id.match(/^apple\/(\d+)$/),name=id.startsWith('name/')?id.slice(5):'';
   const localSongs=Object.values({...custom,...onlineSongs}).filter(s=>byId?String(s.artistId)===byId[1]:name&&norm(s.artist)===norm(name));
-  main.innerHTML=`<div class="wrap page">${crumb('#artists','全部歌手')}${artistSearchBox()}<section id="onlineArtist"><h1 class="page-title">${esc(name||localSongs[0]?.artist||'歌手專頁')}</h1><p role="status">正在載入歌手作品…</p></section><div class="search-list" id="artistTracks">${localSongs.map(resultRow).join('')}</div>${recommendations(null)}</div>`;
+  main.innerHTML=`<div class="wrap page">${crumb('#artists','全部歌手')}${artistSearchBox()}<section id="onlineArtist"><h1 class="page-title">${esc(name||localSongs[0]?.artist||'歌手專頁')}</h1><p role="status">正在載入歌手作品…</p></section>${syncFilter()}<div class="search-list" id="artistTracks"></div><p class="sync-empty">目前沒有已配對的曲目。</p>${pagingControls}${recommendations(null)}</div>`;
   const box=document.querySelector('#onlineArtist');
+  const pager=pageResults(document.querySelector('#artistTracks'),localSongs);
   try{
     let artistId=byId?.[1];
     if(!artistId){
@@ -68,10 +69,14 @@ async function onlineArtistPage(id){
     const a=rows.find(r=>String(r.artistId)===String(artistId)&&r.wrapperType==='artist');
     if(!a)throw Error();
 
-    const tracks=rows.filter(r=>r.kind==='song'&&String(r.artistId)===String(artistId)).map(mapApple);
+    const changes=new Set();
+    const tracks=rows.filter(r=>r.kind==='song'&&String(r.artistId)===String(artistId)).map(row=>mapApple(row,changes));
     const songs=[...new Map([...tracks,...localSongs].map(s=>[s.id,s])).values()];
     box.innerHTML=`<h1 class="page-title">${esc(a.artistName)}</h1><p>${esc(a.primaryGenreName||'')}</p>${external(a.artistLinkUrl||a.artistViewUrl,'Apple Music 歌手頁')}<h2>歌曲作品</h2>`;
-    document.title=a.artistName+'｜音葉 OTOHA';document.querySelector('#artistTracks').innerHTML=songs.map(resultRow).join('')||'<p>目前沒有可載入的作品。</p>';
+    document.title=a.artistName+'｜音葉 OTOHA';
+    const seen=new Set(localSongs.map(s=>s.id));
+    pager.append(songs.filter(s=>!seen.has(s.id)),changes);
+    if(!songs.length)box.insertAdjacentHTML('beforeend','<p>目前沒有可載入的作品。</p>');
   }catch{if(box.isConnected)box.querySelector('[role=status]').innerHTML='暫時無法取得更多歌手資料。 <button class="text-btn" data-retry-directory>重新載入</button>'}
 }
 document.addEventListener('input',e=>{

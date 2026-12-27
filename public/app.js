@@ -20,35 +20,134 @@ function home(){renderStudio(main)}
 function syncFilter(){
   return '<label class="ctrl-label sync-filter"><input type="checkbox" data-sync-filter>只看已配對逐句歌詞</label>';
 }
-function resultRow(s){
-  const pairs=window.MV_LYRIC_PAIRS||{},backup=verifiedAudio(s);
-  const timing=hasTiming(s)?(pairs[s.video]||window.OTOHA_CUE_PROFILES?.[s.video]||nanProfiles[s.video]?'MV 逐句':'音源逐句'):'';
-  return `<article class="result-row" data-has-timing="${Boolean(timing)}">${coverPath(s)?`<img src="${coverPath(s)}" alt="" loading="lazy">`:`<span class="result-cover">${ic('disc',25)}</span>`}<div><h3 lang="ja"><a class="song-destination" href="${songHref(s.id)}">${esc(s.title)}</a></h3><p>${artistByline(s)}</p></div><div class="result-tail">${timing?`<span class="row-timing">${timing}</span>`: ''}${s.level?grade(s.level):s.audioVideo&&!s.video?'官方音源':ic(s.video?'play':'music',17)}</div></article>`}
-function empty(icon,title,description,link='',label=''){return `<div class="empty">${ic(icon,29)}<h3>${esc(title)}</h3><p>${esc(description)}</p>${link?`<a class="primary" href="${link}">${esc(label)}</a>`:''}</div>`}
-function library(){
-  const group=allJPTracks();
-  main.innerHTML=`<div class="wrap page">${crumb()}<div class="page-head"><h1 class="page-title">J-POP 學習曲庫</h1><p class="desc">選一首進入跟唱，或搜尋歌手、專輯和其他曲目。</p></div>${searchForm()}<div class="section-head"><h2>站內選曲</h2>${syncFilter()}<span class="small" id="songCount"></span></div><div id="libraryRows" class="search-list"></div><button class="outline space" id="libraryMore">顯示更多歌曲</button></div>`;
-  const list=$('#libraryRows'),filter=$('[data-sync-filter]'),more=$('#libraryMore');
-  let rows,position;
-  function append(){
-    const next=rows.slice(position,60+position);
-    list.insertAdjacentHTML('beforeend',next.map(resultRow).join(''));
-    position+=next.length;
-    more.hidden=position>=rows.length;
-    $('#songCount').textContent=position+' / '+rows.length+' 首';
-  }
-  function reset(){
-    rows=filter.checked?group.filter(hasTiming):group;
-    list.replaceChildren();position=0;append();
-  }
-  filter.onchange=reset;more.onclick=append;reset();
+function resultRow(s,requestedVideo=''){
+  const backup=verifiedAudio(s),choice=singChoices(s);
+  const selected=choice&&typeof requestedVideo==='string'&&requestedVideo?
+    requestedVideo===backup?'/audio':'/mv':'';
+  const href=songHref(s.id),cover=coverPath(s);
+  const videoTimed=s.video&&(window.MV_LYRIC_PAIRS?.[s.video]||window.OTOHA_CUE_PROFILES?.[s.video]||nanProfiles[s.video]);
+  const timing=videoTimed?'MV 逐句':hasTiming(s)?'音源逐句':'';
+  const tail=choice?`<a href="${href}/audio" aria-label="音源跟唱〈${esc(s.title)}〉">音源跟唱</a><a href="${href}/mv" aria-label="看 MV〈${esc(s.title)}〉">${videoTimed?'MV 逐句':'看 MV'}</a>`:
+    `${timing?`<span class="row-timing">${timing}</span>`:''}${s.level?grade(s.level):s.audioVideo&&!s.video?'官方音源':ic(s.video?'play':'music',17)}`;
+  return `<article class="result-row" data-has-timing="${Boolean(timing)}">${cover?`<img src="${cover}" alt="" loading="lazy">`:`<span class="result-cover">${ic('disc',25)}</span>`}<div><h3 lang="ja"><a class="song-destination" href="${href}${selected}">${esc(s.title)}</a></h3><p>${artistByline(s)}</p></div><div class="result-tail${choice?' version-links':''}">${tail}</div></article>`;
 }
-let additional=[];
-function search(q){const token=++searchGeneration,vid=vidOf(q),local=vid?[...catalog,...videoTracks,...indexedTracks].filter(s=>s.video===vid||verifiedAudio(s)===vid):vid===null?localSearch(q):[];additional=[];const artist=vid===null?artistOf(q):null;main.innerHTML=`<div class="wrap page">${crumb()}<h1 class="page-title">搜尋音樂</h1>${searchForm(q)}<div class="section-head"><h2 id="resultsTitle">${vid!==null?'YouTube 影片':`「${esc(q)}」的搜尋結果`}</h2></div>${artist?'<div class="artist-list">'+artistTile(artist)+'</div>':''}${vid===null?syncFilter():''}<div id="results" class="search-list">${local.map(resultRow).join('')}</div><p class="sync-empty">目前結果沒有已配對逐句歌詞的版本。</p><div id="remoteStatus" class="space" aria-live="polite"></div></div>`;const status=$('#remoteStatus');
-if(vid===''){status.innerHTML=empty('search','這個連結沒有影片編號','請貼上單支影片、短片或 YouTube Music 的歌曲連結。');return}
-if(vid){if(local.length){status.innerHTML='<p class="hint">已找到對應的官方影片，點選歌曲開始學習。</p>';return}const stub=videoSong(vid);$('#results').innerHTML=resultRow(stub);status.innerHTML='<span class="loading hint">正在讀取影片標題與歌手…</span>';metadata(vid).then(d=>{if(token!==searchGeneration||route!=='search')return;const s=d?videoSong(vid,d):stub;$('#results').innerHTML=resultRow(s);status.innerHTML=`<p class="hint">${d?'已讀取影片資訊。':'影片標題暫時無法讀取。可進入學習頁補上歌名、歌手或貼上歌詞。'}</p>`});return}
-remoteSearch(q,token,local)}
-async function remoteSearch(q,token=searchGeneration,local=localSearch(q)){const status=$('#remoteStatus');status.innerHTML='<span class="hint loading">正在搜尋日本區音樂曲庫…</span>';try{const items=await searchApple(q);if(token!==searchGeneration||route!=='search')return;const unique=new Set(local.map(s=>norm(s.artist)+'|'+norm(s.title)));additional=items.filter(s=>!unique.has(norm(s.artist)+'|'+norm(s.title)));const all=[...local,...additional];$('#results').innerHTML=all.map(resultRow).join('');status.innerHTML=all.length?`<p class="hint">找到 ${all.length} 首 · 可點選曲目進入學習頁。</p>`:empty('disc','找不到符合的曲目','可改用日文原名、貼上 YouTube 影片連結，或建立自己的歌曲筆記。')}catch{if(token!==searchGeneration||route!=='search')return;status.innerHTML=`<p class="hint">目前無法連上日本區音樂曲庫。可以重試、貼上 YouTube 連結，或用自己的歌詞開始練習。</p><button class="outline space" data-action="moreSearch">重新搜尋</button>`}if(!local.length&&!additional.length&&route==='search'&&token===searchGeneration){status.insertAdjacentHTML('beforeend',`<div class="space"><button class="secondary" data-action="newSong">${ic('plus',17)}建立歌曲筆記</button></div>`)}}
+function empty(icon,title,description,link='',label=''){return `<div class="empty">${ic(icon,29)}<h3>${esc(title)}</h3><p>${esc(description)}</p>${link?`<a class="primary" href="${link}">${esc(label)}</a>`:''}</div>`}
+
+// Keep only the last list's position. A new query starts at the top.
+let currentList, lastList;
+const pagingControls='<div class="list-progress"><span class="small" id="songCount" role="status"></span><button class="outline" id="libraryMore" hidden>顯示更多歌曲</button></div>';
+function pageResults(list,initial,size=40){
+  const filter=main.querySelector('[data-sync-filter]'),more=$('#libraryMore'),count=$('#songCount');
+  const key=viewId,prior=lastList?.key===key?lastList:null;
+  const all=initial.slice();
+  let visible=[],limit=prior?.limit||size;
+  if(prior)filter.checked=prior.timed;
+  function update(changed){
+    if(!list.isConnected)return;
+    const filtered=filter.checked?all.filter(hasTiming):all;
+    const next=filtered.slice(0,limit);
+    // Reconcile only visible changes. Identity and keyboard focus survive a
+    // late catalogue response, including a new item ahead of a filtered row.
+    const anchor=changed?.size&&list.firstElementChild&&[...list.children].find(el=>el.getBoundingClientRect().bottom>0);
+    const before=anchor?anchor.getBoundingClientRect().top:0;
+    const anchored=anchor&&visible[[...list.children].indexOf(anchor)];
+    let i=0;
+    while(i<next.length&&i<visible.length){
+      const song=next[i],el=list.children[i];
+      if(visible[i]!==song){
+        el.insertAdjacentHTML('beforebegin',resultRow(song));
+        visible.splice(i,0,song);
+      }else if(changed?.has(song.id)){
+        const focus=el.contains(document.activeElement)&&document.activeElement.getAttribute('href');
+        el.outerHTML=resultRow(song);
+        if(focus){
+          const links=[...list.children[i].querySelectorAll('a')];
+          (links.find(link=>link.getAttribute('href')===focus)||links[0])?.focus({preventScroll:true});
+        }
+      }
+      i++;
+    }
+    if(i<next.length)list.insertAdjacentHTML('beforeend',next.slice(i).map(resultRow).join(''));
+    while(list.children.length>next.length)list.lastElementChild.remove();
+    visible=next;
+    count.textContent=visible.length+' / '+filtered.length+' 首';
+    more.hidden=visible.length>=filtered.length;
+    if(anchored&&window.scrollY>0){
+      const row=list.children[next.indexOf(anchored)];
+      if(row)window.scrollBy(0,row.getBoundingClientRect().top-before);
+    }
+  }
+  filter.onchange=()=>{limit=size;visible=[];list.replaceChildren();update()};
+  more.onclick=()=>{
+    const offset=visible.length;
+    limit+=size;update();
+    list.children[offset]?.querySelector('.song-destination')?.focus({preventScroll:true});
+  };
+  const controller={
+    append(extra,changed){
+      if(!list.isConnected)return;
+      if(extra.length)all.push(...extra);
+      if(extra.length||changed?.size)update(changed);
+    },
+    remember(){
+      if(!list.isConnected)return;
+      lastList={key,limit,timed:filter.checked,y:window.scrollY};
+    }
+  };
+  currentList=controller;update();
+  if(prior)requestAnimationFrame(()=>{if(list.isConnected)window.scrollTo(0,prior.y)});
+  return controller;
+}
+window.onCatalogUpdate=changed=>{
+  if(route==='playlists')window.refreshPlaylistCatalog?.(routeArg,changed);
+  else currentList?.append([],changed);
+};
+
+function library(){
+  main.innerHTML=`<div class="wrap page">${crumb()}<div class="page-head"><h1 class="page-title">J-POP 學習曲庫</h1><p class="desc">選一首進入跟唱，或搜尋歌手、專輯和其他曲目。</p></div>${searchForm()}<div class="section-head"><h2>站內選曲</h2>${syncFilter()}</div><div id="libraryRows" class="search-list"></div>${pagingControls}</div>`;
+  pageResults($('#libraryRows'),allJPTracks(),60);
+}
+function search(q){
+  const token=++searchGeneration,vid=vidOf(q),artist=vid===null?artistOf(q):null;
+  const local=vid?[...catalog,...videoTracks,...indexedTracks].filter(s=>s.video===vid||verifiedAudio(s)===vid):vid===null?localSearch(q):[];
+  main.innerHTML=`<div class="wrap page">${crumb()}<h1 class="page-title">搜尋音樂</h1>${searchForm(q)}<div class="section-head"><h2 id="resultsTitle">${vid!==null?'YouTube 影片':`「${esc(q)}」的搜尋結果`}</h2></div>${artist?'<div class="artist-list">'+artistTile(artist)+'</div>':''}${vid===null?syncFilter():''}<div id="results" class="search-list"></div>${vid===null?'<p class="sync-empty">目前結果沒有已配對逐句歌詞的版本。</p>'+pagingControls:''}<div id="remoteStatus" class="space" aria-live="polite"></div></div>`;
+  const status=$('#remoteStatus'),list=$('#results');
+  if(vid===''){status.innerHTML=empty('search','這個連結沒有影片編號','請貼上單支影片、短片或 YouTube Music 的歌曲連結。');return}
+  if(vid){
+    if(local.length){
+      list.innerHTML=local.map(s=>resultRow(s,vid)).join('');
+      status.innerHTML='<p class="hint">已找到對應的官方影片，點選歌曲開始學習。</p>';return
+    }
+    const stub=videoSong(vid);list.innerHTML=resultRow(stub);
+    status.innerHTML='<span class="loading hint">正在讀取影片標題與歌手…</span>';
+    metadata(vid).then(d=>{
+      if(token!==searchGeneration||!list.isConnected)return;
+      list.innerHTML=resultRow(d?videoSong(vid,d):stub);
+      status.innerHTML=`<p class="hint">${d?'已讀取影片資訊。':'影片標題暫時無法讀取。可進入學習頁補上歌名、歌手或貼上歌詞。'}</p>`;
+    });return;
+  }
+  remoteSearch(q,token,local,pageResults(list,local));
+}
+
+async function remoteSearch(q,token,local,pager){
+  const status=$('#remoteStatus');
+  status.innerHTML='<span class="hint loading">正在搜尋日本區音樂曲庫…</span>';
+  try{
+    const changes=new Set();
+    const items=await searchApple(q,local,changes);
+    if(token!==searchGeneration||!status.isConnected)return;
+    const keys=new Set(local.map(s=>songKey(s.artist,s.title)));
+    const extra=items.filter(s=>!keys.has(songKey(s.artist,s.title)));
+    pager.append(extra,changes);
+    status.innerHTML=items.length?'':empty('disc','找不到符合的曲目','可改用日文原名、貼上 YouTube 影片連結，或建立自己的歌曲筆記。');
+  }catch{
+    if(token!==searchGeneration||!status.isConnected)return;
+    status.innerHTML='<p class="hint">目前無法連上日本區音樂曲庫。可以重試、貼上 YouTube 連結，或用自己的歌詞開始練習。</p><button class="outline space" data-action="moreSearch">重新搜尋</button>';
+  }
+  if(!local.length&&!$('#results').childElementCount&&!main.querySelector('[data-sync-filter]')?.checked){
+    status.insertAdjacentHTML('beforeend','<div class="space"><button class="outline" data-action="newSong">建立歌曲筆記</button></div>');
+  }
+}
 function openImport(s,manual=false){const prev=imported[s.id]?.text||'';dialog(manual?'編輯歌名與歌手':'匯入歌詞',`<form id="importForm" data-id="${esc(s.id)}" data-manual="${manual}">${manual?`<label class="input-label" for="songName">歌曲名稱</label><input class="field" id="songName" name="title" required maxlength="160" value="${esc(s.title==='YouTube 影片'?'':s.title)}"><label class="input-label" for="singer">歌手</label><input class="field" id="singer" name="artist" maxlength="160" value="${esc(s.artist)}">`:`<p>每行貼上一句日文。支援含 [分:秒.毫秒] 標記的 LRC 歌詞，可用來同步跟唱。</p><label class="input-label" for="lyricsInput">日文歌詞</label><textarea id="lyricsInput" name="lyrics" required maxlength="18000" placeholder="每行貼上一句日文歌詞，或貼上帶時間標記的 LRC。">${esc(prev)}</textarea><p class="form-note">最多 350 行、18,000 字元。貼上的文字與筆記保存在此瀏覽器。</p>`}<button type="submit" class="primary space">${manual?'儲存歌曲資訊':'開始逐句學習'}</button></form>`)}
 function levelControls(){return `<div class="level-controls">${levels.map(n=>`<button class="level ${n}" aria-pressed="${options.levels.includes(n)}" aria-label="顯示 ${n} 詞彙標記" data-filter="${n}">${n}</button>`).join('')}</div>`}
 function displayLines(s){if(s.lines)return s.lines;if(preferOnline.has(s.id)&&onlineLines[s.id])return onlineLines[s.id].lines;if(imported[s.id]?.text)return parseLines(imported[s.id].text);return onlineLines[s.id]?.lines||[]}
@@ -98,8 +197,12 @@ let pendingLyrics=new Set();
 async function loadOnline(btn){const s=activeSong;if(!s||pendingLyrics.has(s.id))return;if(imported[s.id]?.text&&!preferOnline.has(s.id)){dialog('使用線上歌詞',`<p>匯入的歌詞仍保存在這個瀏覽器。可先暫時切換文字來源，再切回原來的版本。</p><div class="actions"><button class="primary" id="switchOnline">載入線上版本</button><button class="secondary" data-action="close">保留目前版本</button></div>`);$('#switchOnline').onclick=async()=>{dlg.close();await download(true)};return}await download(false);
 async function download(override){pendingLyrics.add(s.id);const status=$('#lyricStatus');if(status)status.innerHTML='<span class="loading">正在比對曲名與歌手…</span>';if(btn)btn.disabled=true;try{const result=onlineLines[s.id]||await getLyrics(s);onlineLines[s.id]=result;if(override)preferOnline.add(s.id);sourceMessages[s.id]='';if(route==='song'&&activeSong?.id===s.id)song(s.id,true)}catch(e){sourceMessages[s.id]=e.message.startsWith('未找到')||e.message.startsWith('請先')?e.message:'線上歌詞暫時無法取得。可重試、使用原站歌詞或貼上段落。';if(route==='song'&&activeSong?.id===s.id&&status)status.innerHTML=esc(sourceMessages[s.id])+' '+external(s.lyricUrl||lyricSearchLink(s),s.lyricUrl?'查閱完整歌詞':'在歌網搜尋完整歌詞')}finally{pendingLyrics.delete(s.id);if(btn)btn.disabled=false}}}
 const preferOnline=new Set();
-function renderRoute(){window.OtohaGames?.leave();stopSing();annotationPass++;const path=location.hash.slice(1).split('/'),next=path.shift()||'home';try{routeArg=decodeURIComponent(path.join('/'))}catch{routeArg=''}route=['home','map','song','sing','library','search','book','artists','playlists','games'].includes(next)?next:'home';const prev=viewId;viewId=route+'/'+routeArg;searchGeneration++;activeSong=null;if(dlg.open)dlg.close();refreshHeader();if(route==='home')home();else if(route==='search')search(routeArg||'YOASOBI');else if(route==='library')library(routeArg);else if(route==='song')song(routeArg);else if(route==='sing')startSing(routeArg);else if(route==='games')window.OtohaGames.open(routeArg);else if(route==='map')mapPage(routeArg);else if(route==='artists')artistPage(routeArg);else if(route==='playlists')playlistPage(routeArg);else book();document.title=route==='home'?document.querySelector('meta[property="og:title"]').content:(activeSong?.title||({home:'J-POP 日文學習室',artists:artistData.find(a=>a.id===routeArg)?.name||'歌手專頁',playlists:'我的 YouTube 歌單',book:'我的學習手帳',map:'日本方言地圖',games:'愛曲對決',search:'搜尋音樂',library:'學習曲庫'}[route]||'逐句學習'))+'｜音葉 OTOHA';if(!(route==='map'&&prev.startsWith('map/'))&&!(route==='library'&&prev.startsWith('library/'))&&!(route==='playlists'&&prev.startsWith('playlists/')))window.scrollTo(0,0)}
-function nextHash(hash){if(location.hash===hash)renderRoute();else location.hash=hash}
+function renderRoute(){
+  currentList?.remember();
+  currentList=null;
+  window.OtohaGames?.leave();stopSing();annotationPass++;const path=location.hash.slice(1).split('/'),next=path.shift()||'home';const intent=next==='sing'&&path.length===2&&['mv','audio'].includes(path[1])?path.pop():'';
+  try{routeArg=decodeURIComponent(path.join('/'))}catch{routeArg=''}route=['home','map','song','sing','library','search','book','artists','playlists','games'].includes(next)?next:'home';const prev=viewId;viewId=route+'/'+routeArg;searchGeneration++;activeSong=null;if(dlg.open)dlg.close();refreshHeader();if(route==='home')home();else if(route==='search')search(routeArg||'YOASOBI');else if(route==='library')library(routeArg);else if(route==='song')song(routeArg);else if(route==='sing')startSing(routeArg,intent);else if(route==='games')window.OtohaGames.open(routeArg);else if(route==='map')mapPage(routeArg);else if(route==='artists')artistPage(routeArg);else if(route==='playlists')playlistPage(routeArg);else book();document.title=route==='home'?document.querySelector('meta[property="og:title"]').content:(activeSong?.title||({home:'J-POP 日文學習室',artists:artistData.find(a=>a.id===routeArg)?.name||'歌手專頁',playlists:'我的 YouTube 歌單',book:'我的學習手帳',map:'日本方言地圖',games:'愛曲對決',search:'搜尋音樂',library:'學習曲庫'}[route]||'逐句學習'))+'｜音葉 OTOHA';if(!(route==='map'&&prev.startsWith('map/'))&&!(route==='library'&&prev.startsWith('library/'))&&!(route==='playlists'&&prev.startsWith('playlists/')))window.scrollTo(0,0)}
+function nextHash(hash){if(location.hash===hash)enterRoute();else location.hash=hash}
 document.addEventListener('submit',e=>{const form=e.target;if(!['searchForm','importForm','noteForm','newForm','playlistImportForm'].includes(form.id))return;e.preventDefault();const f=new FormData(form);if(form.id==='playlistImportForm'){importYoutubePlaylist(form);return}if(form.id==='searchForm'){const q=f.get('q').trim();if(q)nextHash(queryHref(q));return}if(form.id==='newForm'){const title=f.get('title').trim();if(!title)return;const s={id:'own-'+(crypto.randomUUID?.()||Date.now()),type:'track',title,artist:f.get('artist').trim(),album:''};const words=f.get('lyrics').trim();if(words){if(!/[ぁ-ヿ一-龯]/.test(words)){notice('請輸入日文歌詞。');return}if(words.split(/\r?\n/).length>350){notice('每次最多可匯入 350 行。');return}imported[s.id]={text:words};write('imports',imported)}custom[s.id]=s;write('custom',custom);dlg.close();nextHash(songHref(s.id));return}
 const s=activeSong;if(!s)return;if(form.id==='importForm'){if(form.dataset.manual==='true'){const t=f.get('title').trim();if(!t)return;custom[s.id]={...s,title:t,artist:f.get('artist').trim()};onlineSongs[s.id]=custom[s.id];write('custom',custom)}else{const text=f.get('lyrics').trim();if(!text||!/[ぁ-ヿ一-龯]/.test(text)){notice('請輸入要練習的日文歌詞。');return}if(text.split(/\r?\n/).length>350){notice('每次最多可匯入 350 行。');return}imported[s.id]={...imported[s.id],text};preferOnline.delete(s.id);sourceMessages[s.id]='';write('imports',imported)}dlg.close();if(route==='sing'&&singSession)singSession.applySheet();else song(s.id,true);return}
 const l=currentLines[Number(form.dataset.line)];if(!l)return;const notes=imported[s.id]?.notes||{},val=f.get('note').trim();if(val)notes[l.jp]=val;else delete notes[l.jp];imported[s.id]={...imported[s.id],notes};write('imports',imported);dlg.close();if(route==='sing'&&singSession){resumeAnnotations(s,currentLines);singSession.updateNow()}else song(s.id,true)});
@@ -107,16 +210,55 @@ document.addEventListener('change',e=>{if(e.target.dataset.option){const open=[.
 document.addEventListener('keydown',e=>{if(e.target.dataset?.region&&['Enter',' '].includes(e.key)){e.preventDefault();location.hash='#map/'+e.target.dataset.region}});
 dlg.addEventListener('click',e=>{if(e.target===dlg){const r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dlg.close()}if(e.target.closest('a[href^="#"]'))dlg.close()});
 document.addEventListener('click',async e=>{if(e.target.closest('.skip')){e.preventDefault();main.focus();return}const el=e.target.closest('button,[data-region]');if(!el)return;const d=el.dataset,s=activeSong;if(d.save){toggleSong(d.save);return}if(d.region){nextHash('#map/'+d.region);return}if(d.book){bookTab=d.book;book();return}if(d.library){nextHash('#library/'+d.library);return}if(d.filter){options.levels=options.levels.includes(d.filter)?options.levels.filter(x=>x!==d.filter):[...options.levels,d.filter];write('options',options);song(s.id,true);return}if(d.word!==undefined){wordDialog(currentWords[+d.word]);return}if(d.bookword!==undefined){wordDialog(savedWords[+d.bookword]);return}if(d.sayline!==undefined){speak(currentLines[+d.sayline].jp);return}if(d.translate!==undefined){const line=currentLines[+d.translate];el.disabled=true;el.textContent='翻譯中…';try{translations[line.jp]=await translateLine(line.jp);if(activeSong?.id===s.id)song(s.id,true)}catch(err){el.disabled=false;el.textContent='重試翻譯';notice(err.message.startsWith('這一行')?err.message:'翻譯服務暫時無法使用，可寫下自己的句意。')}return}if(d.noteline!==undefined){const l=currentLines[+d.noteline];dialog('寫下這一句的意思',`<p lang="ja">${esc(l.jp)}</p><form id="noteForm" data-line="${d.noteline}"><label class="input-label" for="myNote">我的中文句意</label><textarea name="note" id="myNote" maxlength="650">${esc(imported[s.id]?.notes?.[l.jp]||'')}</textarea><button class="primary space">儲存句意</button></form>`);return}
-switch(d.action){case 'close':dlg.close();break;case 'history':showHistory();break;case 'about':about();break;case 'moreSearch':remoteSearch(routeArg);break;case 'import':openImport(s);break;case 'editSong':openImport(s,true);break;case 'onlineLyrics':loadOnline(el);break;case 'useImport':preferOnline.delete(s.id);song(s.id,true);break;case 'playlistSync':syncYoutubePlaylist(d.playlist);break;case 'playlistDelete':deleteYoutubePlaylist(d.playlist);break;case 'playlistApprove':approvePlaylistItem(d.playlist,d.video);break;case 'quiz':startQuiz();break;case 'quizFlip':quiz.revealed=true;quizView();break;case 'quizKnown':case 'quizMiss':if(d.action==='quizKnown')quiz.known++;else quiz.again.push(quiz.deck[quiz.index]);quiz.index++;quiz.revealed=false;quizView();break;case 'quizAgain':quiz={deck:[...quiz.again],index:0,known:0,again:[],revealed:false};quizView();break;case 'newSong':dialog('建立歌曲筆記',`<form id="newForm"><label class="input-label" for="ownTitle">歌名</label><input class="field" id="ownTitle" name="title" required value="${esc(routeArg)}" maxlength="160"><label class="input-label" for="ownArtist">歌手</label><input class="field" id="ownArtist" name="artist" maxlength="160"><label class="input-label" for="ownLyrics">日文歌詞（可稍後加入）</label><textarea id="ownLyrics" name="lyrics" maxlength="18000"></textarea><button class="primary space">建立筆記</button></form>`);break}});
-// Load the static catalogue once. Deep links must work even if Apple is offline.
+switch(d.action){case 'close':dlg.close();break;case 'history':showHistory();break;case 'about':about();break;case 'moreSearch':search(routeArg);break;case 'import':openImport(s);break;case 'editSong':openImport(s,true);break;case 'onlineLyrics':loadOnline(el);break;case 'useImport':preferOnline.delete(s.id);song(s.id,true);break;case 'playlistSync':syncYoutubePlaylist(d.playlist);break;case 'playlistDelete':deleteYoutubePlaylist(d.playlist);break;case 'playlistApprove':approvePlaylistItem(d.playlist,d.video);break;case 'quiz':startQuiz();break;case 'quizFlip':quiz.revealed=true;quizView();break;case 'quizKnown':case 'quizMiss':if(d.action==='quizKnown')quiz.known++;else quiz.again.push(quiz.deck[quiz.index]);quiz.index++;quiz.revealed=false;quizView();break;case 'quizAgain':quiz={deck:[...quiz.again],index:0,known:0,again:[],revealed:false};quizView();break;case 'newSong':dialog('建立歌曲筆記',`<form id="newForm"><label class="input-label" for="ownTitle">歌名</label><input class="field" id="ownTitle" name="title" required value="${esc(routeArg)}" maxlength="160"><label class="input-label" for="ownArtist">歌手</label><input class="field" id="ownArtist" name="artist" maxlength="160"><label class="input-label" for="ownLyrics">日文歌詞（可稍後加入）</label><textarea id="ownLyrics" name="lyrics" maxlength="18000"></textarea><button class="primary space">建立筆記</button></form>`);break}});
+// Only load optional tools at first use. URLs are a fixed allowlist, never hash input.
+const routeAssets=new Map([
+  ['games',['games.css','games.js']],
+  ['map',['dialects-extra.css','dialects.js','dialects-extra.js']],
+  ['playlists',['playlist-match.js']]
+]);
+const filesInUse=new Map();
+function routeFile(file){
+  if(filesInUse.has(file))return filesInUse.get(file);
+  const task=new Promise((resolve,reject)=>{
+    const css=file.endsWith('.css');
+    const tag=document.createElement(css?'link':'script');
+    if(css){tag.rel='stylesheet';tag.href=file}
+    else{tag.async=false;tag.src=file}
+    tag.onload=()=>resolve();
+    tag.onerror=()=>{tag.remove();filesInUse.delete(file);reject(Error(file))};
+    document.head.insertBefore(tag,document.querySelector('link[href="studio.css"]'));
+  });
+  filesInUse.set(file,task);
+  return task;
+}
+async function loadRouteFiles(section){
+  const files=routeAssets.get(section);
+  if(!files)return;
+  // The map extension initializes from its base data at execution time.
+  if(section==='map'){
+    await Promise.all([routeFile(files[0]),routeFile(files[1]).then(()=>routeFile(files[2]))]);
+  }else await Promise.all(files.map(routeFile));
+}
+
 let navigation=0;
 async function enterRoute(){
-  const turn=++navigation;
-  if(/^#(?:artists|search|library|sing|song|book|playlists|games)(?:\/|$)/.test(location.hash)){
-    if(!indexedTracks.length)main.innerHTML='<div class="wrap page"><p class="loading">正在開啟曲庫…</p></div>';
-    await loadCatalog();
-  }else loadCatalog();
+  const turn=++navigation,section=location.hash.slice(1).split('/')[0];
+  const needsCatalog=['artists','search','library','sing','song','book','playlists','games'].includes(section);
+  const base=loadCatalog();
+  if(needsCatalog&&!indexedTracks.length&&!main.firstElementChild){
+    main.innerHTML='<div class="wrap page"><p class="loading">正在開啟曲庫…</p></div>';
+  }
+  try{
+    await Promise.all([needsCatalog?base:null,loadRouteFiles(section)]);
+  }catch{
+    if(turn!==navigation)return;
+    currentList?.remember();currentList=null;
+    stopSing();window.OtohaGames?.leave();searchGeneration++;
+    main.innerHTML='<div class="wrap page"><p role="status">這個頁面暫時無法載入。</p><button class="outline" id="retryPage">重試</button>　<a href="#home">探索音樂</a></div>';
+    $('#retryPage').onclick=enterRoute;
+    return;
+  }
   if(turn===navigation)renderRoute();
 }
 window.addEventListener('hashchange',enterRoute);enterRoute();
-
